@@ -18,12 +18,14 @@ public class DocumentController : Controller
 {
     private readonly IHttpClientFactory _factory;
     private readonly IConfiguration _config;
+    private readonly ILogger<DocumentController> _logger;
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public DocumentController(IHttpClientFactory factory, IConfiguration config)
+    public DocumentController(IHttpClientFactory factory, IConfiguration config, ILogger<DocumentController> logger)
     {
         _factory = factory;
         _config = config;
+        _logger = logger;
     }
 
     /// <summary>
@@ -33,6 +35,9 @@ public class DocumentController : Controller
     {
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
+        // 改动说明（2026-11-30）：分页钳制；异常不再静默，页面显式提示
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var url = $"{apiBase}/api/admin/documents/pending?page={page}&pageSize={pageSize}";
         try
         {
@@ -45,7 +50,11 @@ public class DocumentController : Controller
                 ViewBag.TotalCount = apiResp?.Data?.TotalCount ?? 0;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "加载待审证照失败");
+            ViewBag.Error = "加载待审证照失败，请稍后重试";
+        }
         ViewBag.Page = page;
         ViewBag.PageSize = pageSize;
         return View();
@@ -54,6 +63,7 @@ public class DocumentController : Controller
     /// <summary>
     /// 通过单条材料审核（不自动认证——认证由"入驻申请审批"页 verify 按材料矩阵口径判定）
     /// </summary>
+    [PanelPermission("merchant.verify")]
     [HttpPost]
     public async Task<IActionResult> Approve(string id)
     {
@@ -74,6 +84,7 @@ public class DocumentController : Controller
     /// <summary>
     /// 拒绝单条材料审核（携带理由回传商户端）
     /// </summary>
+    [PanelPermission("merchant.verify")]
     [HttpPost]
     public async Task<IActionResult> Reject(string id, string? reason)
     {

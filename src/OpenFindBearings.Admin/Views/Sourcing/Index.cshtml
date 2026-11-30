@@ -85,7 +85,7 @@
                                 <button class="btn btn-sm btn-outline-secondary" onclick="showDetail('@item.Id')" title="详情"><i class="fas fa-eye"></i><span class="d-none d-sm-inline">详情</span></button>
                                 @if (item.Status == 1 || item.Status == 3)
                                 {
-                                    <button class="btn btn-sm btn-outline-danger" title="下架" onclick="takeDown('@item.Id', '@Html.Raw(item.PartNumber.Replace("'", "\\'"))')"><i class="fas fa-ban"></i><span class="d-none d-sm-inline"> 下架</span></button>
+                                    <button class="btn btn-sm btn-outline-danger js-takedown" title="下架" data-id="@item.Id" data-pn="@item.PartNumber"><i class="fas fa-ban"></i><span class="d-none d-sm-inline"> 下架</span></button>
                                 }
                             </td>
                         </tr>
@@ -166,6 +166,14 @@
     }
 
     // 下架：统一对话框输入原因（dialogs.js showPrompt），$.post 表单编码（对齐项目既有模式）后刷新
+    // 改动说明（2026-11-30 安全加固）：原内联 onclick 用双引号属性 + Html.Raw 拼型号，
+    // 型号含双引号即可注入事件（存储型 XSS）。改为 data 属性 + 统一监听，Razor 自动 HTML 编码。
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.js-takedown');
+        if (!btn) return;
+        takeDown(btn.dataset.id, btn.dataset.pn || '');
+    });
+
     async function takeDown(id, partNumber) {
         const reason = await showPrompt({ title: `下架寻货「${partNumber}」`, placeholder: '下架原因（将通知发布人）', confirmText: '确认下架' });
         if (reason === null || reason === undefined) return;

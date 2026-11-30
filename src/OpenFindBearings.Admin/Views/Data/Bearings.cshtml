@@ -408,14 +408,17 @@ document.querySelectorAll('.btn-interchange').forEach(function(btn){
             var list = (d && d.data) ? d.data : (d || []);
             var h='';
             list.forEach(function(r){
-                h+='<tr><td>'+(r.typeLabel||'-')+'</td><td>'+(r.brandName||'-')+'</td><td>'+(r.partNumber||'-')+'</td><td>'+(r.remarks||'-')+'</td></tr>';
+                // 改动说明（2026-11-30 安全加固）：品牌/型号/备注可能来自爬虫或商家填写，转义后再拼
+                h+='<tr><td>'+escHtml(r.typeLabel||'-')+'</td><td>'+escHtml(r.brandName||'-')+'</td><td>'+escHtml(r.partNumber||'-')+'</td><td>'+escHtml(r.remarks||'-')+'</td></tr>';
             });
             document.getElementById('interchangeBody').innerHTML=h||'<tr><td colspan="4" class="text-center text-muted">无替代品</td></tr>';
         }).catch(function(){document.getElementById('interchangeBody').innerHTML='<tr><td colspan="4" class="text-center text-danger">加载失败</td></tr>';});
     });
 });
 
-// 在售商家：按轴承反查多家在售商家，点击商家行跳转到商家管理页并自动打开其“在售商品”弹窗
+function escHtml(s){ var d=document.createElement("div"); d.textContent = (s==null?"":String(s)); return d.innerHTML; }
+
+// 在售商家：按轴承反查多家在售商家
 document.querySelectorAll('.btn-merchants').forEach(function(btn){
     btn.addEventListener('click',function(){
         var id=this.dataset.id, name=this.dataset.name;
@@ -429,7 +432,7 @@ document.querySelectorAll('.btn-merchants').forEach(function(btn){
             var h='';
             list.forEach(function(m){
                 var url='/Data/Merchants?merchantId='+encodeURIComponent(m.id)+'&search='+encodeURIComponent(m.name||'');
-                h+='<tr style="cursor:pointer" onclick="location.href=\''+url+'\'"><td>'+(m.name||'-')+'</td><td>'+(m.isVerified?'已认证':'未认证')+'</td></tr>';
+                h+='<tr style="cursor:pointer" onclick="location.href=\''+url+'\'"><td>'+escHtml(m.name||'-')+'</td><td>'+(m.isVerified?'已认证':'未认证')+'</td></tr>';
             });
             document.getElementById('merchantsBody').innerHTML=h||'<tr><td colspan="2" class="text-center text-muted">暂无在售商家</td></tr>';
         }).catch(function(){document.getElementById('merchantsBody').innerHTML='<tr><td colspan="2" class="text-center text-danger">加载失败</td></tr>';});

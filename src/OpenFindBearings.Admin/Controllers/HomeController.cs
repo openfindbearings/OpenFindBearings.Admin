@@ -32,16 +32,14 @@ public class HomeController : Controller
         return View();
     }
 
-    [AllowAnonymous]
+    // 改动说明（2026-11-30 安全加固）：健康明细与统计属内部信息，仅登录用户可读
     public async Task<IActionResult> Status()
     {
         var result = await _health.CheckAllAsync();
         return Json(result);
     }
 
-    // 改动说明：数据源页/互联网触发页与 DashboardStats 的外部 ETL 统计聚合已移除，
-    //   仪表盘仅呈现本 API 自身统计。
-    [AllowAnonymous]
+
     public async Task<IActionResult> DashboardStats()
     {
         var apiBase = ApiUrlResolver.Api(_config);

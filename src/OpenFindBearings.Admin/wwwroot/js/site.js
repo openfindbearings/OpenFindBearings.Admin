@@ -120,3 +120,28 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 });
+
+// 改动说明（2026-11-30 安全加固）：全局自动附加防伪令牌（MVC 全局 AutoValidateAntiforgeryToken）
+(function () {
+    var input = document.querySelector('input[name="__RequestVerificationToken"]');
+    var token = input && input.value;
+    if (!token) return;
+
+    if (window.jQuery) {
+        jQuery.ajaxSetup({ headers: { 'RequestVerificationToken': token } });
+    }
+
+    var originalFetch = window.fetch;
+    if (originalFetch) {
+        window.fetch = function (input, init) {
+            init = init || {};
+            var method = (init.method || (input && input.method) || 'GET').toUpperCase();
+            if (method !== 'GET' && method !== 'HEAD') {
+                var headers = new Headers(init.headers || {});
+                if (!headers.has('RequestVerificationToken')) headers.set('RequestVerificationToken', token);
+                init.headers = headers;
+            }
+            return originalFetch.call(this, input, init);
+        };
+    }
+})();

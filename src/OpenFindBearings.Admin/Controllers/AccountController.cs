@@ -71,16 +71,28 @@ namespace OpenFindBearings.Admin.Controllers
                 });
             }
 
+            // 改动说明（2026-11-30 安全加固）：state 改为一次性 nonce，写入 HttpOnly Cookie，
+            // 回调时严格比对——原来随机 state 生成后既不保存也不校验，存在登录 CSRF
+            var stateNonce = Guid.NewGuid().ToString("N");
+            HttpContext.Response.Cookies.Append("oidc_state", stateNonce, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = HttpContext.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.AddMinutes(10)
+            });
+
             var authorizationUrl = $"{authority}/connect/authorize" +
                 $"?response_type=code" +
                 $"&client_id={Uri.EscapeDataString(clientId)}" +
                 $"&redirect_uri={Uri.EscapeDataString(_configuration["Identity:CallbackUrl"] ?? "https://localhost:7167/callback")}" +
                 $"&scope={Uri.EscapeDataString(scope)}" +
-                $"&state={Guid.NewGuid():N}" +
+                $"&state={stateNonce}" +
                 $"&realm={TenantConstants.Realm}" +
                 $"&device_id={Uri.EscapeDataString(deviceId)}";
 
-            _logger.LogInformation("用户点击登录，跳转 Identity: {Url}", authorizationUrl);
+            // 改动说明（2026-11-30）：授权 URL 含 state/device_id，日志只留主机
+            _logger.LogInformation("用户点击登录，跳转 Identity: {Authority}", authority);
             return Redirect(authorizationUrl);
         }
 
@@ -96,9 +108,21 @@ namespace OpenFindBearings.Admin.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
+            // 改动说明（2026-11-30 安全加固）：校验一次性 state，防登录 CSRF
+            var expectedState = HttpContext.Request.Cookies["oidc_state"];
+            HttpContext.Response.Cookies.Delete("oidc_state");
+            if (string.IsNullOrEmpty(expectedState) || !string.Equals(expectedState, state, StringComparison.Ordinal))
+            {
+                _logger.LogWarning("回调 state 校验失败，拒绝本次登录");
+                TempData["Error"] = "登录状态校验失败，请重新登录";
+                return RedirectToAction(nameof(Login));
+            }
+
             var authority = _configuration["Identity:Authority"] ?? "https://localhost:7201";
             var clientId = _configuration["Identity:ClientId"] ?? "admin_client";
-            var clientSecret = _configuration["Identity:ClientSecret"] ?? "admin-secret-key";
+            // 改动说明（2026-11-30 安全加固）：缺失即失败，不再回退到仓库里公开的弱密钥
+            var clientSecret = _configuration["Identity:ClientSecret"]
+                ?? throw new InvalidOperationException("Identity:ClientSecret 未配置");
 
             try
             {
@@ -217,14 +241,8 @@ namespace OpenFindBearings.Admin.Controllers
 
                 _logger.LogInformation("用户登录成功，Token 有效期 {ExpiresIn} 秒", expiresIn);
 
-                if (state == "changepwd")
-                {
-                    _logger.LogInformation("状态为 changepwd，跳转至 Identity 修改密码页");
-                    var identityAuth = _configuration["Identity:Authority"] ?? "https://localhost:7201";
-                    var callbackHost = HttpContext.Request.Host.Value;
-                    return Redirect($"{identityAuth}/profile/change-password?returnUrl={Uri.EscapeDataString($"https://{callbackHost}/")}&realm=openfindbearings");
-                }
-
+                // 改动说明（2026-11-30）：原 state=="changepwd" 分支无调用方且把 state 当模式用，
+                // 与 nonce 语义冲突，已随 state 校验一并移除；改密入口在布局里走 Identity 直链
                 return Redirect("/");
             }
             catch (Exception ex)
@@ -237,7 +255,9 @@ namespace OpenFindBearings.Admin.Controllers
         /// <summary>
         /// 登出 - 清除本地 Cookie 并重定向到 Identity 结束会话
         /// </summary>
-        [HttpGet]
+        // 改动说明（2026-11-30 安全加固）：登出改变会话状态，改 POST + 全局防伪，避免 GET 被第三方页面强制下线
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
             // 改动说明：登出清除该会话的进程级令牌缓存。缓存现按 device_id 键（每浏览器独立），
@@ -451,7 +471,9 @@ namespace OpenFindBearings.Admin.Controllers
             {
                 var authority = _configuration["Identity:Authority"] ?? "https://localhost:7201";
                 var clientId = _configuration["Identity:ClientId"] ?? "admin_client";
-                var clientSecret = _configuration["Identity:ClientSecret"] ?? "admin-secret-key";
+                // 改动说明（2026-11-30 安全加固）：缺失即失败，不再回退到仓库里公开的弱密钥
+            var clientSecret = _configuration["Identity:ClientSecret"]
+                ?? throw new InvalidOperationException("Identity:ClientSecret 未配置");
 
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
                 var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{clientId}:{clientSecret}"));
@@ -508,9 +530,18 @@ namespace OpenFindBearings.Admin.Controllers
                     updatedClaims.Add(new Claim(ClaimTypes.Email, newEmail));
                 if (newPayload.TryGetValue("tenant_id", out var newTenantId) && !string.IsNullOrEmpty(newTenantId))
                     updatedClaims.Add(new Claim("tenant_id", newTenantId));
-                // 保留原有角色 claims
+                // 改动说明（2026-11-30 修复）：原实现只保留 role，丢掉 permission/panel_role，
+                // 刷新一次就导致所有面板权限失效（菜单空白、页面 403）。改为保留全部非令牌类声明。
                 foreach (var roleClaim in cookieClaims.Where(c => c.Type == ClaimTypes.Role))
                     updatedClaims.Add(roleClaim);
+                foreach (var c in cookieClaims)
+                {
+                    if (c.Type == "access_token" || c.Type == "refresh_token" || c.Type == "expires_at"
+                        || c.Type == ClaimTypes.NameIdentifier || c.Type == ClaimTypes.Name
+                        || c.Type == ClaimTypes.Email || c.Type == "tenant_id" || c.Type == ClaimTypes.Role)
+                        continue;
+                    updatedClaims.Add(c);
+                }
 
                 var identity = new ClaimsIdentity(updatedClaims, CookieAuthenticationDefaults.AuthenticationScheme);
                 var principal = new ClaimsPrincipal(identity);

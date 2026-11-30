@@ -16,13 +16,15 @@ namespace OpenFindBearings.Admin.Controllers;
 public class SourcingController : Controller
 {
     private readonly IHttpClientFactory _factory;
+    private readonly ILogger<SourcingController> _logger;
     private readonly IConfiguration _config;
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public SourcingController(IHttpClientFactory factory, IConfiguration config)
+    public SourcingController(IHttpClientFactory factory, IConfiguration config, ILogger<SourcingController> logger)
     {
         _factory = factory;
         _config = config;
+        _logger = logger;
     }
 
     /// <summary>
@@ -47,7 +49,11 @@ public class SourcingController : Controller
                 ViewBag.TotalCount = apiResp?.Data?.Total ?? 0;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "加载寻货列表失败");
+            ViewBag.Error = "加载寻货列表失败，请稍后重试";
+        }
         ViewBag.Status = status;
         ViewBag.Search = search;
         ViewBag.Page = page;
@@ -126,7 +132,11 @@ public class SourcingController : Controller
                 ViewBag.Total = apiResp?.Data?.Total ?? 0;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "加载成交回执失败");
+            ViewBag.Error = "加载成交回执失败，请稍后重试";
+        }
         ViewBag.MerchantId = merchantId;
         ViewBag.Outcome = outcome;
         ViewBag.Page = page;

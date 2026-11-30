@@ -15,7 +15,7 @@ namespace OpenFindBearings.Admin.Controllers;
 [Authorize]
 // 改动说明（v2.21.0 牌级整合）：补 merchant.grade.manage——牌级列与调级动作已并入商家列表，
 //   仅有调级权限而无 merchant.view 的角色也要能进入该页
-[PanelPermission("bearing.view", "brand.view", "type.view", "merchant.view", "merchant.grade.manage")]
+[PanelPermission("bearing.view", "brand.view", "type.view", "merchant.view", "merchant.import", "merchant.grade.manage")]
 public class DataController : Controller
 {
     private readonly IHttpClientFactory _factory;
@@ -271,6 +271,7 @@ public class DataController : Controller
     /// <summary>
     /// 删除轴承（软删除），DELETE /api/admin/bearings/{id}
     /// </summary>
+    [PanelPermission("bearing.delete")]
     [HttpPost]
     public async Task<IActionResult> DeleteBearing(Guid id)
     {
@@ -283,6 +284,7 @@ public class DataController : Controller
     /// <summary>
     /// 恢复已删除轴承，PUT /api/admin/bearings/{id}/restore
     /// </summary>
+    [PanelPermission("data.restore")]
     [HttpPost]
     public async Task<IActionResult> RestoreBearing(Guid id)
     {
@@ -295,6 +297,7 @@ public class DataController : Controller
     /// <summary>
     /// 彻底删除轴承，DELETE /api/admin/bearings/{id}/hard
     /// </summary>
+    [PanelPermission("data.harddelete")]
     [HttpPost]
     public async Task<IActionResult> HardDeleteBearing(Guid id)
     {
@@ -399,6 +402,9 @@ public class DataController : Controller
     /// </summary>
     public async Task<IActionResult> Brands(string? search, bool includeDeleted = false, int page = 1, int pageSize = 20)
     {
+        // 改动说明（2026-11-30）：内存分页钳制，避免一次取全表
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.GetAsync($"{ApiBase()}/api/admin/brands?includeDeleted={includeDeleted.ToString().ToLower()}");
         if (!resp.IsSuccessStatusCode)
@@ -424,6 +430,7 @@ public class DataController : Controller
     /// <summary>
     /// 创建品牌，POST /api/admin/brands
     /// </summary>
+    [PanelPermission("brand.create")]
     [HttpPost]
     public async Task<IActionResult> CreateBrand(string code, string name, string? country, string? logoUrl, string? level,
         string? description, int? foundedYear, string? parentCompany, string? website,
@@ -441,6 +448,7 @@ public class DataController : Controller
     /// <summary>
     /// 编辑品牌，PUT /api/admin/brands/{id}
     /// </summary>
+    [PanelPermission("brand.edit")]
     [HttpPost]
     public async Task<IActionResult> EditBrand(Guid id, string name, string? country, string? logoUrl, string? level,
         string? description, int? foundedYear, string? parentCompany, string? website,
@@ -458,6 +466,7 @@ public class DataController : Controller
     /// <summary>
     /// 删除品牌（软删除），DELETE /api/admin/brands/{id}
     /// </summary>
+    [PanelPermission("brand.delete")]
     [HttpPost]
     public async Task<IActionResult> DeleteBrand(Guid id)
     {
@@ -470,6 +479,7 @@ public class DataController : Controller
     /// <summary>
     /// 恢复已删除品牌，PUT /api/admin/brands/{id}/restore
     /// </summary>
+    [PanelPermission("data.restore")]
     [HttpPost]
     public async Task<IActionResult> RestoreBrand(Guid id)
     {
@@ -482,6 +492,7 @@ public class DataController : Controller
     /// <summary>
     /// 彻底删除品牌，DELETE /api/admin/brands/{id}/hard
     /// </summary>
+    [PanelPermission("data.harddelete")]
     [HttpPost]
     public async Task<IActionResult> HardDeleteBrand(Guid id)
     {
@@ -500,6 +511,8 @@ public class DataController : Controller
     /// </summary>
     public async Task<IActionResult> BearingTypes(string? search, bool includeDeleted = false, int page = 1, int pageSize = 20)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.GetAsync($"{ApiBase()}/api/admin/bearing-types?includeDeleted={includeDeleted.ToString().ToLower()}");
         if (!resp.IsSuccessStatusCode)
@@ -525,6 +538,7 @@ public class DataController : Controller
     /// <summary>
     /// 创建类型，POST /api/admin/bearing-types
     /// </summary>
+    [PanelPermission("type.create")]
     [HttpPost]
     public async Task<IActionResult> CreateBearingType(string code, string name, string? description,
         string? englishName, string? structureFeatures, string? loadCharacteristics,
@@ -542,6 +556,7 @@ public class DataController : Controller
     /// <summary>
     /// 编辑类型，PUT /api/admin/bearing-types/{id}
     /// </summary>
+    [PanelPermission("type.edit")]
     [HttpPost]
     public async Task<IActionResult> EditBearingType(Guid id, string name, string? description,
         string? englishName, string? structureFeatures, string? loadCharacteristics,
@@ -559,6 +574,7 @@ public class DataController : Controller
     /// <summary>
     /// 删除类型（软删除），DELETE /api/admin/bearing-types/{id}
     /// </summary>
+    [PanelPermission("type.delete")]
     [HttpPost]
     public async Task<IActionResult> DeleteBearingType(Guid id)
     {
@@ -571,6 +587,7 @@ public class DataController : Controller
     /// <summary>
     /// 恢复已删除类型，PUT /api/admin/bearing-types/{id}/restore
     /// </summary>
+    [PanelPermission("data.restore")]
     [HttpPost]
     public async Task<IActionResult> RestoreBearingType(Guid id)
     {
@@ -583,6 +600,7 @@ public class DataController : Controller
     /// <summary>
     /// 彻底删除类型，DELETE /api/admin/bearing-types/{id}/hard
     /// </summary>
+    [PanelPermission("data.harddelete")]
     [HttpPost]
     public async Task<IActionResult> HardDeleteBearingType(Guid id)
     {
@@ -672,6 +690,7 @@ public class DataController : Controller
     /// <summary>
     /// 创建商家，POST /api/admin/merchants
     /// </summary>
+    [PanelPermission("merchant.manage")]
     [HttpPost]
     public async Task<IActionResult> CreateMerchant(string name, string? companyName, string? englishName, string? contactPerson, string? phone, string? email, string? address)
     {
@@ -686,11 +705,15 @@ public class DataController : Controller
     /// <summary>
     /// 编辑商家，PUT /api/admin/merchants/{id}
     /// </summary>
+    [PanelPermission("merchant.manage")]
     [HttpPost]
-    public async Task<IActionResult> EditMerchant(Guid id, string? name, string? companyName, string? englishName, string? contactPerson, string? phone, string? email, string? address)
+    public async Task<IActionResult> EditMerchant(Guid id, string? name, string? companyName, string? englishName, string? contactPerson, string? address)
     {
         var client = _factory.CreateClient("ApiClient");
-        var body = new { name, companyName, englishName, contactPerson, phone, email, address };
+        // 改动说明（2026-11-30 数据丢失修复）：API 的 MerchandDto 自 v1.6.0 不再下发 Phone/Email，
+        // 表单回填恒空；若继续提交 phone/email，后端 `?? 旧值` 会把空串当新值写入 → 商家联系方式被清空。
+        // 因此编辑不再提交这两个字段（联系电话只读展示，改号走商家自助）。
+        var body = new { name, companyName, englishName, contactPerson, address };
         var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         var resp = await client.PutAsync($"{ApiBase()}/api/admin/merchants/{id}", content);
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已更新" : $"更新失败: {resp.StatusCode}";
@@ -700,6 +723,7 @@ public class DataController : Controller
     /// <summary>
     /// 删除商家（软删除），DELETE /api/admin/merchants/{id}
     /// </summary>
+    [PanelPermission("merchant.manage")]
     [HttpPost]
     public async Task<IActionResult> DeleteMerchant(Guid id)
     {
@@ -712,6 +736,7 @@ public class DataController : Controller
     /// <summary>
     /// 恢复已删除商家，PUT /api/admin/merchants/{id}/restore
     /// </summary>
+    [PanelPermission("data.restore")]
     [HttpPost]
     public async Task<IActionResult> RestoreMerchant(Guid id)
     {
@@ -724,6 +749,7 @@ public class DataController : Controller
     /// <summary>
     /// 彻底删除商家，DELETE /api/admin/merchants/{id}/hard
     /// </summary>
+    [PanelPermission("data.harddelete")]
     [HttpPost]
     public async Task<IActionResult> HardDeleteMerchant(Guid id)
     {
@@ -738,6 +764,7 @@ public class DataController : Controller
     /// 认领商户清场回公海（可再认领、随互联网自然更新）；自建商户会被 API 拒绝（应走删除）。
     /// 上游 400 文案透传 TempData（如"自助创建或提名新建的商户无公海数据可退回"）
     /// </summary>
+    [PanelPermission("merchant.detach")]
     [HttpPost]
     public async Task<IActionResult> DetachMerchant(Guid id)
     {

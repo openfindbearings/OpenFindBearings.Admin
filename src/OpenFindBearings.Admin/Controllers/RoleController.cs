@@ -131,6 +131,7 @@ public class RoleController : Controller
     /// 改动说明（v1.29.0）：加 displayName——英文标识 Name 为鉴权键（API 正则校验），
     /// 中文人读名走 DisplayName；前端预检英文标识给友好提示，免撞 API 400
     /// </summary>
+    [PanelPermission("role.manage")]
     [HttpPost]
     public async Task<IActionResult> Create(string roleName, string? displayName, string? description)
     {
@@ -158,6 +159,7 @@ public class RoleController : Controller
     /// <summary>
     /// 删除角色（代理 API；系统角色由 API 守卫拒绝并透传原因）
     /// </summary>
+    [PanelPermission("role.manage")]
     [HttpPost]
     public async Task<IActionResult> Delete(string roleName)
     {
@@ -180,6 +182,7 @@ public class RoleController : Controller
     /// <summary>
     /// 保存角色权限（整表覆盖语义：勾选清单整体提交，API 侧替换式分配）
     /// </summary>
+    [PanelPermission("role.manage")]
     [HttpPost]
     public async Task<IActionResult> SavePermissions(string roleName, List<string> grantedPermissions)
     {

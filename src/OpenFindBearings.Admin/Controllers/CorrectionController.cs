@@ -34,6 +34,8 @@ public class CorrectionController : Controller
     {
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var url = $"{apiBase}/api/admin/corrections?status={status}&page={page}&pageSize={pageSize}";
         try
         {
@@ -46,7 +48,11 @@ public class CorrectionController : Controller
                 ViewBag.TotalCount = apiResp?.Data?.TotalCount ?? 0;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "加载纠错列表失败");
+            ViewBag.Error = "加载纠错列表失败，请稍后重试";
+        }
         ViewBag.CurrentStatus = status;
         ViewBag.Page = page;
         ViewBag.PageSize = pageSize;
@@ -58,6 +64,7 @@ public class CorrectionController : Controller
     /// API 侧自动应用建议值到目标实体并标记人工来源（防互联网覆盖），
     /// 领域事件向提交人发站内信；并发冲突（已被他人处理）409 透传给前端提示刷新
     /// </summary>
+    [PanelPermission("correction.review")]
     [HttpPost]
     public async Task<IActionResult> Approve(Guid id)
     {
@@ -90,6 +97,7 @@ public class CorrectionController : Controller
     /// <summary>
     /// 驳回纠错（v1.23.0）：代理 API reject，驳回原因必填（API 校验），经站内信带给提交人
     /// </summary>
+    [PanelPermission("correction.review")]
     [HttpPost]
     public async Task<IActionResult> Reject(Guid id, string? comment)
     {

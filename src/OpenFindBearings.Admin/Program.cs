@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OpenFindBearings.Admin.Authorization;
@@ -39,6 +42,8 @@ if (!string.IsNullOrEmpty(dpKeysPath))
 
 // MVC + JSON 配置：camelCase 命名，null 值不序列化
 builder.Services.AddControllersWithViews()
+    // 改动说明（2026-11-30 安全加固）：全局自动校验防伪令牌；JSON 端点按需 [IgnoreAntiforgeryToken] 豁免
+    .AddMvcOptions(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -61,6 +66,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.LogoutPath = "/Account/Logout";
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        // 改动说明（2026-11-30 安全加固）：显式 HttpOnly + SameSite=Lax；
+        // 生产要求 Secure（ingress 终止 TLS，需配合 UseForwardedHeaders 识别 https）
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
         // 改动说明（v1.25.0）：权限 claim 30 分钟复核（ASP.NET SecurityStamp 同款模式）——
         //   登录时写入的 permission/panel_role claim 到期后重拉 API /api/me/permissions：
         //   面板角色被收回即 RejectPrincipal 踢出；否则替换 claim 续期，防权限变更残留。
@@ -194,6 +206,12 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// 改动说明（2026-11-30 安全加固）：ingress 终止 TLS，需解析 X-Forwarded-* 才能正确判断 https/host
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost
+});
+
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
@@ -257,13 +275,16 @@ app.MapGet("/api/proxy/interchanges/{bearingId:guid}", async (Guid bearingId, IH
     var response = await client.GetAsync($"{apiBase}/api/bearings/{bearingId}/interchanges");
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json");
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:interchange.view");
 
 // 代理商家商品查询（支持 onlyOnSale 和 dataSource 过滤）
 app.MapGet("/api/proxy/merchant-bearings/{merchantId:guid}", async (Guid merchantId, IHttpClientFactory factory, IConfiguration config,
     [FromQuery] bool? onlyOnSale = null, [FromQuery] string? dataSource = null,
     [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
 {
+    // 改动说明（2026-11-30）：分页钳制，避免一次拉全表
+    page = Math.Max(1, page);
+    pageSize = Math.Clamp(pageSize, 1, 100);
     var apiBase = ApiUrlResolver.Api(config);
     var client = factory.CreateClient("ApiClient");
     var url = $"{apiBase}/api/merchants/{merchantId}/bearings?page={page}&pageSize={pageSize}";
@@ -272,12 +293,14 @@ app.MapGet("/api/proxy/merchant-bearings/{merchantId:guid}", async (Guid merchan
     var response = await client.GetAsync(url);
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json");
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:merchant.view");
 
 // 代理轴承在售商家查询（反向：按轴承查商家）
 app.MapGet("/api/proxy/bearing-merchants/{bearingId:guid}", async (Guid bearingId, IHttpClientFactory factory, IConfiguration config,
     [FromQuery] bool? onlyOnSale = true, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
 {
+    page = Math.Max(1, page);
+    pageSize = Math.Clamp(pageSize, 1, 100);
     var apiBase = ApiUrlResolver.Api(config);
     var client = factory.CreateClient("ApiClient");
     var url = $"{apiBase}/api/bearings/{bearingId}/merchants?page={page}&pageSize={pageSize}";
@@ -285,7 +308,7 @@ app.MapGet("/api/proxy/bearing-merchants/{bearingId:guid}", async (Guid bearingI
     var response = await client.GetAsync(url);
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json");
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:bearing.view");
 
 // 代理商品审核队列（v2.15.0 商家上架商品人工审核：待审列表 + 通过/驳回）。
 // 与上方 /api/proxy/merchant-bearings/{merchantId:guid}（商家在售商品）不同：
@@ -293,12 +316,14 @@ app.MapGet("/api/proxy/bearing-merchants/{bearingId:guid}", async (Guid bearingI
 app.MapGet("/api/proxy/merchant-bearings/pending", async (IHttpClientFactory factory, IConfiguration config,
     [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
 {
+    page = Math.Max(1, page);
+    pageSize = Math.Clamp(pageSize, 1, 100);
     var apiBase = ApiUrlResolver.Api(config);
     var client = factory.CreateClient("ApiClient");
     var response = await client.GetAsync($"{apiBase}/api/admin/merchant-bearings/pending?page={page}&pageSize={pageSize}");
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json");
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:merchant.verify");
 
 // 代理商品审核通过（通过即在售、公域可见）
 app.MapPost("/api/proxy/merchant-bearings/{id:guid}/approve", async (Guid id, IHttpClientFactory factory, IConfiguration config) =>
@@ -308,7 +333,7 @@ app.MapPost("/api/proxy/merchant-bearings/{id:guid}/approve", async (Guid id, IH
     var response = await client.PostAsync($"{apiBase}/api/admin/merchant-bearings/{id}/approve", null);
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:merchant.verify");
 
 // 代理商品审核驳回（原样透传驳回原因 JSON，商家可见并可修改重提）
 app.MapPost("/api/proxy/merchant-bearings/{id:guid}/reject", async (Guid id, System.Text.Json.JsonElement body,
@@ -320,7 +345,7 @@ app.MapPost("/api/proxy/merchant-bearings/{id:guid}/reject", async (Guid id, Sys
     var response = await client.PostAsync($"{apiBase}/api/admin/merchant-bearings/{id}/reject", content);
     var resp = await response.Content.ReadAsStringAsync();
     return Results.Content(resp, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:merchant.verify");
 
 // ============ 替代关系治理代理（平台建标准，v2.16.0） ============
 // 前缀 /api/proxy/admin-interchanges 与旧的 /api/proxy/interchanges/{bearingId:guid} 互不冲突
@@ -337,7 +362,7 @@ app.MapPost("/api/proxy/admin-interchanges", async (System.Text.Json.JsonElement
     var response = await client.PostAsync($"{apiBase}/api/admin/interchanges", content);
     var resp = await response.Content.ReadAsStringAsync();
     return Results.Content(resp, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:interchange.manage");
 
 // 代理平台编辑替代关系（类型/可信度/来源/备注/双向）
 app.MapPut("/api/proxy/admin-interchanges/{id:guid}", async (Guid id, System.Text.Json.JsonElement body,
@@ -349,7 +374,7 @@ app.MapPut("/api/proxy/admin-interchanges/{id:guid}", async (Guid id, System.Tex
     var response = await client.PutAsync($"{apiBase}/api/admin/interchanges/{id}", content);
     var resp = await response.Content.ReadAsStringAsync();
     return Results.Content(resp, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:interchange.manage");
 
 // 代理平台删除替代关系（物理删除）
 app.MapDelete("/api/proxy/admin-interchanges/{id:guid}", async (Guid id,
@@ -360,7 +385,7 @@ app.MapDelete("/api/proxy/admin-interchanges/{id:guid}", async (Guid id,
     var response = await client.DeleteAsync($"{apiBase}/api/admin/interchanges/{id}");
     var resp = await response.Content.ReadAsStringAsync();
     return Results.Content(resp, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:interchange.manage");
 
 // 改动说明（v2.17.0 替代品字典化）：删除"审核通过/审核驳回"两条代理——替代关系不再有候选待审
 
@@ -368,6 +393,7 @@ app.MapDelete("/api/proxy/admin-interchanges/{id:guid}", async (Guid id,
 app.MapGet("/api/proxy/bearing-search", async (IHttpClientFactory factory, IConfiguration config,
     [FromQuery] string? keyword = null, [FromQuery] int pageSize = 20) =>
 {
+    pageSize = Math.Clamp(pageSize, 1, 50);
     var apiBase = ApiUrlResolver.Api(config);
     var client = factory.CreateClient("ApiClient");
     var url = $"{apiBase}/api/bearings/search?page=1&pageSize={pageSize}";
@@ -375,7 +401,7 @@ app.MapGet("/api/proxy/bearing-search", async (IHttpClientFactory factory, IConf
     var response = await client.GetAsync(url);
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:bearing.view");
 
 // 代理上传/替换勋章图（v2.6.0 勋章图片管线：Admin 传图 → API 存对象存储并回写 ImageKey）
 app.MapPost("/api/proxy/achievements/{id:guid}/image", async (Guid id, IFormFile file, IHttpClientFactory factory, IConfiguration config) =>
@@ -390,7 +416,7 @@ app.MapPost("/api/proxy/achievements/{id:guid}/image", async (Guid id, IFormFile
     var response = await client.PostAsync($"{apiBase}/api/admin/achievements/{id}/image", form);
     var content = await response.Content.ReadAsStringAsync();
     return Results.Content(content, "application/json", System.Text.Encoding.UTF8, (int)response.StatusCode);
-}).RequireAuthorization();
+}).RequireAuthorization("Panel:system.manage");
 
 // 改动说明（v2.18.0 通用扩展点）：接入扩展模块专属路由（开源无模块 = 无）
 foreach (var module in adminModules)

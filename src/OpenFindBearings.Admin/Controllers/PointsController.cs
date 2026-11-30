@@ -29,6 +29,7 @@ public class PointsController : Controller
     /// 改动说明：原单条 UpdateRule 的 form 嵌 tbody 为非法 HTML，改整表单批量提交；
     ///           v1.28.0 保存后回跳系统配置页的积分任务 tab（原回跳的本页 Index 已删）
     /// </summary>
+    [PanelPermission("points.manage")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveRules(List<PointRuleSave> items)
@@ -78,6 +79,7 @@ public class PointsController : Controller
     /// 批量保存段位档位（v2.12.0 等级玩法：逐条代理 API PUT /api/admin/points/levels/{id}；
     /// Level 号不在提交字段内——落档与升档礼幂等键锚定它不可改）
     /// </summary>
+    [PanelPermission("points.manage")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveLevels(List<PointLevelSave> items)
@@ -131,6 +133,7 @@ public class PointsController : Controller
     /// 批量保存商家集体任务定义（v2.6.0 M3：逐条代理 API PUT /api/admin/points/merchant-tasks/{id}；
     /// TaskKey 不在提交字段内——锚定台账不可变）
     /// </summary>
+    [PanelPermission("points.manage")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveMerchantTasks(List<MerchantTaskSave> items)
@@ -171,6 +174,7 @@ public class PointsController : Controller
     /// <summary>
     /// 新建商家集体任务（v2.6.0 M3：代理 API POST /api/admin/points/merchant-tasks；TaskKey 唯一性由 API 校验）
     /// </summary>
+    [PanelPermission("points.manage")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateMerchantTask(MerchantTaskCreate form)

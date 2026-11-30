@@ -15,11 +15,13 @@ public class UsersController : Controller
 {
     private readonly IHttpClientFactory _factory;
     private readonly IConfiguration _config;
+    private readonly ILogger<UsersController> _logger;
 
-    public UsersController(IHttpClientFactory factory, IConfiguration config)
+    public UsersController(IHttpClientFactory factory, IConfiguration config, ILogger<UsersController> logger)
     {
         _factory = factory;
         _config = config;
+        _logger = logger;
     }
 
     /// <summary>
@@ -177,12 +179,19 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
+            // 改动说明（2026-11-30）：管理员不可手填密码，建号密码由后台按运营配置生成
+            // （用户名小写 + Admin.InitialPasswordSuffix），并置位"首次登录必须改密"
+            var suffix = await GetInitialPasswordSuffixAsync();
+            var initialPassword = BuildInitialPassword(userName, suffix);
+
             var payload = new
             {
                 userName,
                 email,
                 name,
-                phoneNumber
+                phoneNumber,
+                password = initialPassword,
+                mustChangePassword = true
             };
             var resp = await client.PostAsJsonAsync($"{identityBase}/api/account/admin/users", payload);
             if (!resp.IsSuccessStatusCode)
@@ -202,8 +211,8 @@ public class UsersController : Controller
                 var pr = await apiClient.PostAsJsonAsync($"{apiBase}/api/admin/users/provision",
                     new { authUserId = newId, userName, roles });
                 TempData["Success"] = pr.IsSuccessStatusCode
-                    ? $"用户 '{userName}' 创建成功并已分配角色"
-                    : $"用户 '{userName}' 已创建，但平台角色预置失败（{pr.StatusCode}），请稍后在\"平台角色\"中手动分配";
+                    ? $"用户 '{userName}' 创建成功并已分配角色；初始密码：{initialPassword}（请转告本人，首次登录须修改）"
+                    : $"用户 '{userName}' 已创建（初始密码：{initialPassword}），但平台角色预置失败（{pr.StatusCode}），请稍后在\"平台角色\"中手动分配";
             }
             else
             {
@@ -265,9 +274,9 @@ public class UsersController : Controller
     }
 
     /// <summary>
-    /// <summary>
-    /// 重置密码为系统初始密码（v1.30.0：不再人工输入新密码——调 Identity reset-to-default，
-    /// 密码值单一事实源在 Identity 配置；成功后回显初始密码供转告本人，该账号首登被强制改密）
+    /// 重置密码（2026-11-30 改版）：管理员不填密码，由后台按运营配置生成
+    /// （用户名小写 + Admin.InitialPasswordSuffix），成功后回显密码供转告本人，
+    /// 该账号下次登录被强制改密。
     /// </summary>
     [HttpPost]
     [PanelPermission("user.ban")]
@@ -306,13 +315,33 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.PostAsync($"{identityBase}/api/account/admin/users/{id}/reset-to-default", null);
+            // 改动说明（2026-11-30）：改为"后台按规则生成密码 + 调管理员设密端点"，
+            // 密码生成规则属运营配置（API 系统配置），认证服务只接收结果并置位必须改密。
+            // 先取目标账号用户名用于生成密码（密码 = 用户名小写 + 后缀）
+            var userResp = await client.GetAsync($"{identityBase}/api/account/admin/users/{id}");
+            if (!userResp.IsSuccessStatusCode)
+            {
+                TempData["Error"] = $"重置失败：读取账号信息 {userResp.StatusCode}";
+                return RedirectToAction("Index", new { tab, status });
+            }
+
+            using var userDoc = System.Text.Json.JsonDocument.Parse(await userResp.Content.ReadAsStringAsync());
+            var userName = userDoc.RootElement.TryGetProperty("data", out var ud)
+                && ud.TryGetProperty("userName", out var un) ? un.GetString() : null;
+            if (string.IsNullOrWhiteSpace(userName))
+            {
+                TempData["Error"] = "重置失败：账号缺少用户名";
+                return RedirectToAction("Index", new { tab, status });
+            }
+
+            var suffix = await GetInitialPasswordSuffixAsync();
+            var newPassword = BuildInitialPassword(userName, suffix);
+
+            var resp = await client.PostAsJsonAsync($"{identityBase}/api/account/admin/users/{id}/reset-password",
+                new { newPassword, mustChangePassword = true });
             if (resp.IsSuccessStatusCode)
             {
-                var body = await resp.Content.ReadAsStringAsync();
-                using var doc = System.Text.Json.JsonDocument.Parse(body);
-                var pwd = doc.RootElement.TryGetProperty("data", out var d) && d.ValueKind == System.Text.Json.JsonValueKind.String ? d.GetString() : null;
-                TempData["Success"] = string.IsNullOrEmpty(pwd) ? "已重置为初始密码" : $"已重置为初始密码：{pwd}（请转告本人，首次登录须修改）";
+                TempData["Success"] = $"已重置为：{newPassword}（请转告本人，首次登录须修改）";
             }
             else
             {
@@ -557,4 +586,47 @@ public class UsersController : Controller
 
         return Json(new { ok = true, message = "平台角色已保存" });
     }
-}
+
+    /// <summary>
+    /// 读取后台账号初始密码后缀（API 系统配置 Admin.InitialPasswordSuffix），失败回退默认值。
+    /// 该规则属运营配置，落在业务侧；认证服务不感知密码生成方式。
+    /// </summary>
+    private async Task<string> GetInitialPasswordSuffixAsync()
+    {
+        const string fallback = "@123456";
+        try
+        {
+            var apiBase = ApiUrlResolver.Api(_config);
+            var client = _factory.CreateClient("ApiClient");
+            var resp = await client.GetAsync($"{apiBase}/api/admin/config");
+            if (!resp.IsSuccessStatusCode) return fallback;
+
+            using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            if (doc.RootElement.TryGetProperty("data", out var data)
+                && data.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var item in data.EnumerateArray())
+                {
+                    if (item.TryGetProperty("key", out var k)
+                        && string.Equals(k.GetString(), "Admin.InitialPasswordSuffix", StringComparison.OrdinalIgnoreCase)
+                        && item.TryGetProperty("value", out var v)
+                        && v.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        var suffix = v.GetString();
+                        if (!string.IsNullOrWhiteSpace(suffix)) return suffix!;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "读取初始密码后缀失败，使用默认值");
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// 按运营规则生成后台账号密码：用户名去空白转小写 + 后缀
+    /// </summary>
+    private static string BuildInitialPassword(string userName, string suffix)
+        => userName.Trim().ToLowerInvariant() + suffix;}

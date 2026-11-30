@@ -216,6 +216,13 @@ public class ConfigController : Controller
     [PanelPermission("system.manage")]
     public async Task<IActionResult> Update(string key, string value, string? tab)
     {
+        // 改动说明（2026-11-30 安全加固）：key 直接拼 URL，可 ../ 穿越到其它端点；限定字符集
+        if (string.IsNullOrWhiteSpace(key) || !System.Text.RegularExpressions.Regex.IsMatch(key, @"^[A-Za-z0-9._:-]{1,100}$"))
+        {
+            TempData["Error"] = "非法的配置键";
+            return RedirectToAction(nameof(Index), new { tab });
+        }
+
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
         try

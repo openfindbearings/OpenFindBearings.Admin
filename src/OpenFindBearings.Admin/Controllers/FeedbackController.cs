@@ -34,6 +34,8 @@ public class FeedbackController : Controller
     /// </summary>
     public async Task<IActionResult> Index(string status = "", string category = "", string keyword = "", int page = 1, int pageSize = 20)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
 

@@ -15,7 +15,7 @@
     //   子视图按钮级判定用 Helpers.PanelPerms.Has(User, ...)（_ViewImports 不支持本块共享）
     var permSet = User.Claims.Where(c => c.Type == "permission").Select(c => c.Value).ToHashSet();
     bool HasPerm(params string[] perms) =>
-        // 改动说明（v2.13.2 收敛）：超管角色名统一取 PanelRoles.Admin
+// 改动说明（v2.13.2 收敛）：超管角色名统一取 PanelRoles.Admin
         User.HasClaim(c => c.Type == "panel_role" && c.Value == PanelRoles.Admin) || perms.Any(p => permSet.Contains(p));
 }
 <!DOCTYPE html>
@@ -57,7 +57,7 @@
                    外组条件补权限键保证仅持该权限者也能见到本组 *@
                 @* 改动说明（v2.17.0 替代品字典化）：替代品改用 interchange.view，外组条件随之替换
                    （merchant.verify 已无本组条目依赖，去除避免僵尸条件） *@
-                @if (HasPerm("bearing.view", "brand.view", "type.view", "merchant.view", "merchant.grade.manage", "interchange.view"))
+                @if (HasPerm("bearing.view", "brand.view", "type.view", "merchant.view", "merchant.import", "merchant.grade.manage", "mapping.view", "interchange.view"))
                 {
                 <li class="has-sub">
                     <a href="#" class="nav-link toggle-sub" data-target="sub-info">
@@ -65,6 +65,7 @@
                     </a>
                     <ul class="sub-menu" id="sub-info">
                         <li class="sub-header">基础信息</li>
+                        @* 改动说明（v1.30.0 权限目录重排）：子页逐项独立 view 键，映射改 mapping.view *@
                         @if (HasPerm("brand.view"))
                         {
                         <li><a asp-controller="Data" asp-action="Brands" class="nav-link" data-page="data-brands"><i class="fas fa-circle"></i><span>品牌列表</span></a></li>
@@ -82,29 +83,39 @@
                         <li><a asp-controller="Data" asp-action="Merchants" class="nav-link" data-page="data-merchants"><i class="fas fa-circle"></i><span>商家列表</span></a></li>
                         }
                         @* 改动说明（v2.22.0 菜单次序）：替代品移到商家列表之后，基础信息按"品牌/类型/型号/商家/替代关系"排列 *@
+                        @* 改动说明（v2.16.0 替代品治理）：平台替代关系管理入口，与轴承列表同置基础信息区 *@
+                        @* 改动说明（v2.17.0 替代品字典化）：替代关系属主数据，权限由 merchant.verify 改为 interchange.view *@
                         @if (HasPerm("interchange.view"))
                         {
                         <li><a asp-controller="Interchanges" asp-action="Index" class="nav-link" data-page="interchanges"><i class="fas fa-circle"></i><span>替代品</span></a></li>
                         }
                         @* 改动说明（v2.21.0 牌级整合）：删除「商家牌级」独立入口——牌级列与调级动作并入商家列表，
                            仅已认证行显示调级按钮（权限仍为 merchant.grade.manage），避免两份同一数据源的列表 *@
+
+                        @if (HasPerm("mapping.view"))
+                        {
+                        <li class="sub-header">映射信息</li>
+                        <li><a asp-controller="Mapping" asp-action="Index" asp-route-type="brand" class="nav-link" data-page="mapping-brand"><i class="fas fa-circle"></i><span>品牌映射</span></a></li>
+                        <li><a asp-controller="Mapping" asp-action="Index" asp-route-type="type" class="nav-link" data-page="mapping-type"><i class="fas fa-circle"></i><span>类型映射</span></a></li>
+                        }
                     </ul>
                 </li>
                 }
-                @if (HasPerm("correction.review", "merchant.verify", "sourcing.view"))
+                @if (HasPerm("review.sync", "correction.review", "merchant.verify", "sourcing.view"))
                 {
                 <li class="has-sub">
                     <a href="#" class="nav-link toggle-sub" data-target="sub-review">
                         <i class="fas fa-check-double"></i><span>审核管理</span><i class="fas fa-chevron-right arrow"></i>
                     </a>
                     <ul class="sub-menu" id="sub-review">
+                        
                         @if (HasPerm("correction.review"))
                         {
                         <li><a asp-controller="Correction" asp-action="Index" class="nav-link" data-page="correction"><i class="fas fa-circle"></i><span>信息纠错</span></a></li>
                         }
                         @if (HasPerm("merchant.verify"))
                         {
-                    @* 改动说明：应运营要求，入驻申请前置到证照材料之前（主链路优先）；v2.7.0 执照审核泛化为证照材料队列 *@
+@* 改动说明：应运营要求，入驻申请前置到证照材料之前（主链路优先）；v2.7.0 执照审核泛化为证照材料队列 *@
                     <li><a asp-controller="MerchantVerify" asp-action="Index" class="nav-link" data-page="merchant-verify"><i class="fas fa-circle"></i><span>入驻申请</span></a></li>
                         <li><a asp-controller="Document" asp-action="Index" class="nav-link" data-page="document"><i class="fas fa-circle"></i><span>证照材料</span></a></li>
                         @* 改动说明（v2.15.0 商品审核）：商家上架商品人工审核入口，与入驻/证照审核同置 merchant.verify 组 *@
@@ -119,7 +130,8 @@
                         @* 改动说明（v2.20.0 成交回执）：寻货成交回执复核入口，与寻货管理同组，按 sourcing.view 显示 *@
                         <li><a asp-controller="Sourcing" asp-action="Feedbacks" class="nav-link" data-page="sourcing-feedbacks"><i class="fas fa-circle"></i><span>成交回执</span></a></li>
                         }
-                        @* 改动说明（v2.22.0 菜单次序）：意见反馈排在审核项末尾，扩展模块项随后渲染 *@
+                        @* 改动说明（v2.22.0 菜单次序）：意见反馈移到开源审核项末尾；闭源扩展模块项仍排在其后 *@
+                        @* 改动说明（v1.49.4 意见反馈）：用户提交的建议/问题/举报，按 feedback.view 显示 *@
                         @if (HasPerm("feedback.view"))
                         {
                         <li><a asp-controller="Feedback" asp-action="Index" class="nav-link" data-page="feedback"><i class="fas fa-circle"></i><span>意见反馈</span></a></li>
@@ -160,9 +172,11 @@
                     </ul>
                 </li>
                 }
+                
                 @if (HasPerm("system.view"))
                 {
-                @* 改动说明（v2.22.0 菜单收敛）：勋章管理并入系统配置页签，不再占顶级菜单；商城管理保留 *@
+                @* 改动说明（v2.22.0 菜单收敛）：勋章管理并入系统配置的 tab，不再保留独立侧栏入口；
+                   审计日志与系统配置恒居末尾（业务功能优先、审计与配置殿后）；商城管理保留 *@
                 <li>
                     <a asp-controller="Mall" asp-action="Index" class="nav-link" data-page="mall">
                         <i class="fas fa-store"></i><span>商城管理</span>
@@ -253,7 +267,11 @@
                         <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile"><i class="fas fa-id-card"></i><span>个人信息</span></a></li>
                         <li><a class="dropdown-item" href="@changePwdUrl" target="_top"><i class="fas fa-key"></i><span>修改密码</span></a></li>
                         <li><hr class="dropdown-divider" /></li>
-                        <li><a class="dropdown-item text-danger" asp-controller="Account" asp-action="Logout"><i class="fas fa-sign-out-alt"></i><span>退出登录</span></a></li>
+                        <li>
+                            <form method="post" asp-controller="Account" asp-action="Logout" class="m-0">
+                                <button type="submit" class="dropdown-item text-danger"><i class="fas fa-sign-out-alt"></i><span>退出登录</span></button>
+                            </form>
+                        </li>
                     </ul>
                 </div>
             </div>
@@ -286,6 +304,9 @@
             }
         </footer>
     </div>
+
+    @* 改动说明（2026-11-30 安全加固）：全局防伪令牌，site.js 会自动附加到 jQuery/fetch 的写请求 *@
+    @Html.AntiForgeryToken()
 
     <script src="~/lib/jquery/jquery.min.js"></script>
     <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>

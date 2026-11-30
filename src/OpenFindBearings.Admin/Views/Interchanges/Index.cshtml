@@ -320,9 +320,11 @@ var canManage = PanelPerms.Has(User, "interchange.manage");
         $('#itRemarks').val(item.remarks || '');
         $('#itBidirectional').prop('checked', !!item.isBidirectional);
         var s = item.sourceBearing || {}, t = item.targetBearing || {};
+        // 改动说明（2026-11-30 安全加固）：型号/品牌可能来自爬虫，转义后再拼
+        function esc(s){ var d=document.createElement('div'); d.textContent=(s==null?'':String(s)); return d.innerHTML; }
         $('#itBearingSummary').html(
-            '<div><strong>源轴承：</strong>' + (s.partNumber || '-') + ' / ' + (s.brandName || '-') + '</div>' +
-            '<div><strong>目标轴承：</strong>' + (t.partNumber || '-') + ' / ' + (t.brandName || '-') + '</div>');
+            '<div><strong>源轴承：</strong>' + esc(s.partNumber || '-') + ' / ' + esc(s.brandName || '-') + '</div>' +
+            '<div><strong>目标轴承：</strong>' + esc(t.partNumber || '-') + ' / ' + esc(t.brandName || '-') + '</div>');
         $('#itBearingPickers').hide();
         $('#itBearingSummary').show();
         new bootstrap.Modal(document.getElementById('interchangeEditModal')).show();

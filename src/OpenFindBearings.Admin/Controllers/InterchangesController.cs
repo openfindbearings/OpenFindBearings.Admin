@@ -43,6 +43,8 @@ namespace OpenFindBearings.Admin.Controllers;
     public async Task<IActionResult> Index(int page = 1, int pageSize = 20, string? keyword = null,
         string? createdFrom = null, string? createdTo = null, string? sourceFilter = null)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var client = _factory.CreateClient("ApiClient");
         var url = $"{ApiBase()}/api/admin/interchanges?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrWhiteSpace(keyword))

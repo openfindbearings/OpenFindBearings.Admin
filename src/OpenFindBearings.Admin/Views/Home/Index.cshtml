@@ -34,6 +34,13 @@
 <div class="row">
     <div class="col-lg-3 col-6">
         <div class="small-box bg-secondary">
+            @* 改动说明（v1.30.0）：第二行四张待办卡数字用红色醒目呈现（待办语义），第一行存量统计不涂色 *@
+<div class="inner"><h3 class="stat-todo" id="syncPendingCount">-</h3><p>同步数据审核</p></div>
+            <div class="icon"><i class="fas fa-sync"></i></div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-6">
+        <div class="small-box bg-secondary">
             <div class="inner"><h3 class="stat-todo" id="correctionPendingCount">-</h3><p>信息纠错审核</p></div>
             <div class="icon"><i class="fas fa-pen"></i></div>
         </div>
@@ -92,7 +99,7 @@
             var data = d.data || d;
             var b=data.bearings||{};var m=data.merchants||{};var c=data.corrections||{};
             var br=data.brands||{};var tp=data.types||{};
-            
+            var sp=data.syncPendingReviews||{};
 
             var el=document.getElementById('bearingCount');if(el)el.textContent=b.totalCount??'-';
             el=document.getElementById('brandCount');if(el)el.textContent=br.totalCount??'-';
@@ -107,6 +114,7 @@
                 e2.textContent = val;
                 e2.classList.toggle('todo-alert', Number(val) > 0);
             }
+            setTodo('syncPendingCount', (sp.brandCount||0)+(sp.typeCount||0)+(sp.bearingCount||0)+(sp.merchantCount||0));
             setTodo('correctionPendingCount', c.pendingCount ?? 0);
             setTodo('documentPendingCount', (data.pending||{}).pendingDocuments ?? 0);
             setTodo('merchantApplicationPendingCount', m.pendingApplicationCount ?? 0);
@@ -163,8 +171,10 @@
                 var brandsDiv=document.getElementById('topBrandsChart');
                 if(brandsDiv&&b.topBrands&&b.topBrands.length){
                     var list='<ul class="list-group list-group-flush">';
+                    // 改动说明（2026-11-30 安全加固）：品牌名可能来自爬虫，转义后再拼
                     b.topBrands.slice(0,10).forEach(function(x){
-                        list+='<li class="list-group-item d-flex justify-content-between align-items-center">'+(x.brandName||'未知')+'<span class="badge bg-info rounded-pill">'+x.count+'</span></li>';
+                        var nm=document.createElement('div'); nm.textContent=(x.brandName||'未知');
+                        list+='<li class="list-group-item d-flex justify-content-between align-items-center">'+nm.innerHTML+'<span class="badge bg-info rounded-pill">'+x.count+'</span></li>';
                     });
                     list+='</ul>';
                     brandsDiv.innerHTML=list;
@@ -174,7 +184,7 @@
         .catch(function(e){
             console.error('DashboardStats 渲染异常', e);
             ['bearingCount','brandCount','typeCount','merchantCount',
-             'correctionPendingCount','documentPendingCount','merchantApplicationPendingCount'].forEach(function(id){
+             'syncPendingCount','correctionPendingCount','documentPendingCount','merchantApplicationPendingCount'].forEach(function(id){
                 var el=document.getElementById(id);if(el)el.textContent='N/A';
             });
         });

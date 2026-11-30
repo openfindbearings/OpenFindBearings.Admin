@@ -29,6 +29,9 @@ public class UsersController : Controller
     /// </summary>
     public async Task<IActionResult> Index(string search = "", int page = 1, int pageSize = 20, string status = "enabled", string tab = "all")
     {
+        // 改动说明（2026-11-30）：分页钳制
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var identityBase = ApiUrlResolver.Identity(_config);
         var client = _factory.CreateClient("IdentityClient");
         var url = $"{identityBase}/api/account/admin/users?page={page}&pageSize={pageSize}";
@@ -539,12 +542,18 @@ public class UsersController : Controller
             return Json(new { ok = false, message = $"角色预置失败: {prResp.StatusCode}（确认 API 版本含 provision 端点）" });
         }
 
+        // 改动说明（2026-11-30）：原实现遇第一个移除失败即返回，新增角色已生效但界面显示失败，
+        // 管理员重试可能叠加权限。改为移除全部应移除项并汇总结果。
+        var removeFailures = new List<string>();
         foreach (var remove in current.Except(roles))
         {
             var resp = await client.DeleteAsync($"{apiBase}/api/admin/users/by-auth/{id}/roles/{Uri.EscapeDataString(remove)}");
             if (!resp.IsSuccessStatusCode)
-                return Json(new { ok = false, message = $"移除 {remove} 失败: {resp.StatusCode}" });
+                removeFailures.Add($"{remove}({resp.StatusCode})");
         }
+
+        if (removeFailures.Count > 0)
+            return Json(new { ok = false, message = $"新增角色已生效；以下移除失败：{string.Join("、", removeFailures)}，请刷新确认后重试" });
 
         return Json(new { ok = true, message = "平台角色已保存" });
     }

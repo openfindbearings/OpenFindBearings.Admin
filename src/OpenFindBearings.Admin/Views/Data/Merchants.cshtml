@@ -374,17 +374,10 @@
                         <input type="text" name="contactPerson" id="merchantContact" class="form-control" />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">电话</label>
-                        <input type="text" name="phone" id="merchantPhone" class="form-control" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">邮箱</label>
-                        <input type="email" name="email" id="merchantEmail" class="form-control" />
-                    </div>
-                    <div class="mb-3">
                         <label class="form-label">地址</label>
                         <textarea name="address" id="merchantAddress" class="form-control" rows="2"></textarea>
                     </div>
+                    <div class="alert alert-light small mb-0">联系电话与邮箱由商家自行维护，后台不再提供编辑（避免误清空）。</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
@@ -523,8 +516,7 @@ function openEditMerchant(item) {
     document.getElementById('merchantCompanyName').value = item.companyName || '';
     document.getElementById('merchantEnglishName').value = item.englishName || '';
     document.getElementById('merchantContact').value = item.contactPerson || '';
-    document.getElementById('merchantPhone').value = item.phone || '';
-    document.getElementById('merchantEmail').value = item.email || '';
+
     document.getElementById('merchantAddress').value = item.address || '';
     new bootstrap.Modal(document.getElementById('editMerchantModal')).show();
 }
@@ -559,6 +551,8 @@ document.getElementById('onSaleSearch').addEventListener('input',function(){
     });
     renderOnSaleRows(filtered);
 });
+// 改动说明（2026-11-30 安全加固）：商家可控字段进 innerHTML 前统一转义
+function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function renderOnSaleRows(items){
     var showNeg = window.PRICE_CONFIG && window.PRICE_CONFIG.showNegotiableLabel;
     var h='';items.forEach(function(r){
@@ -567,7 +561,7 @@ function renderOnSaleRows(items){
         var statusText = r.saleState === 1 ? '出售中' : (r.saleState === 2 ? '补货中' : '已下架');
         // 价格列：按 PriceVisibility 决定显示内容
         var priceCell = renderPriceCell(r, showNeg);
-        h+='<tr><td>'+(r.bearingPartNumber||'-')+'</td><td>'+(r.bearingOldNumber||'-')+'</td><td>'+(r.bearingTypeName||'-')+'</td><td>'+(r.dimensions||'-')+'</td><td>'+(r.brandName||'-')+'</td><td>'+priceCell+'</td><td>'+statusText+'</td></tr>';
+        h+='<tr><td>'+escHtml(r.bearingPartNumber||'-')+'</td><td>'+escHtml(r.bearingOldNumber||'-')+'</td><td>'+escHtml(r.bearingTypeName||'-')+'</td><td>'+escHtml(r.dimensions||'-')+'</td><td>'+escHtml(r.brandName||'-')+'</td><td>'+priceCell+'</td><td>'+statusText+'</td></tr>';
     });
     document.getElementById('onSaleBody').innerHTML=h||'<tr><td colspan="7" class="text-center text-muted">无匹配结果</td></tr>';
 }
@@ -576,7 +570,7 @@ function renderPriceCell(r, showNeg){
     if (!r || r.isPriceVisible === false) {
         return '<span class="text-muted small">登录查看</span>';
     }
-    var desc = r.priceDescription || '-';
+    var desc = escHtml(r.priceDescription || '-');
     if (r.isNegotiable && showNeg) {
         return desc + ' <span class="badge bg-warning text-dark">议价</span>';
     }

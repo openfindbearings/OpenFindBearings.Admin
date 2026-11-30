@@ -299,7 +299,7 @@
 
         // v1.21.1：材料/Logo 文件由媒体服务反代 MinIO 直出，拼【公网】媒体基址——
         //   原拼 API 集群内 svc 地址浏览器不可达，图片 onerror 隐藏后卡片呈现"不可点"
-        const DOC_BASE = ('@(Config["Media:PublicBaseUrl"] ?? "https://<your-bff-domain>/media")').replace(/\/+$/, '');
+        const DOC_BASE = ('@(Config["Media:PublicBaseUrl"] ?? "https://bff.515813.xyz/media")').replace(/\/+$/, '');
 
         /** 渲染抽屉"申请证照材料"卡片区（v1.21.1 重构：缩略图主导 + 点击 lightbox 放大，PDF 显图标） */
         function renderDocs(docs) {
@@ -461,7 +461,7 @@
         function loadDrawerSyncData() {
             if (!drawerMerchantId) return;
             const showAll = document.getElementById('drawerShowAll').checked;
-            let url = '@Url.Action("GetMerchantBearings", new { id = "PLACEHOLDER" })'.replace('PLACEHOLDER', drawerMerchantId) + '?dataSource=Internet&pageSize=9999';
+            let url = '@Url.Action("GetMerchantBearings", new { id = "PLACEHOLDER" })'.replace('PLACEHOLDER', drawerMerchantId) + '?dataSource=Internet&pageSize=100';
             if (!showAll) url += '&onlyOnSale=true';
             fetch(url)
                 .then(function (r) { return r.json(); })
@@ -478,7 +478,8 @@
                     items.forEach(function (r) {
                         // 改动说明（v2.19.0 状态契约对齐）：DTO 已由 isOnSale 布尔改为 saleState（0已下架/1出售中/2补货中），原字段已不存在、恒为 undefined
                         const statusText = r.saleState === 1 ? '出售中' : (r.saleState === 2 ? '补货中' : '已下架');
-                        h += '<tr><td>' + (r.bearingPartNumber || '-') + '</td><td>' + (r.bearingOldNumber || '-') + '</td><td>' + (r.bearingTypeName || '-') + '</td><td>' + (r.dimensions || '-') + '</td><td>' + (r.brandName || '-') + '</td><td>' + statusText + '</td></tr>';
+                        // 改动说明（2026-11-30 安全加固）：互联网来源字段不可信，拼接前统一转义
+                        h += '<tr><td>' + esc(r.bearingPartNumber || '-') + '</td><td>' + esc(r.bearingOldNumber || '-') + '</td><td>' + esc(r.bearingTypeName || '-') + '</td><td>' + esc(r.dimensions || '-') + '</td><td>' + esc(r.brandName || '-') + '</td><td>' + statusText + '</td></tr>';
                     });
                     $('#drawerSyncBody').html(h);
                 })

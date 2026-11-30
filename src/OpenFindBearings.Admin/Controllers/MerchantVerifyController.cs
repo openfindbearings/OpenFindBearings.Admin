@@ -75,6 +75,7 @@ public class MerchantVerifyController : Controller
         return View();
     }
 
+    [PanelPermission("merchant.verify")]
     [HttpPost]
     public async Task<IActionResult> Approve(Guid id)
     {
@@ -105,6 +106,7 @@ public class MerchantVerifyController : Controller
         }
     }
 
+    [PanelPermission("merchant.verify")]
     [HttpPost]
     public async Task<IActionResult> Verify(Guid id)
     {
@@ -130,6 +132,7 @@ public class MerchantVerifyController : Controller
         }
     }
 
+    [PanelPermission("merchant.verify")]
     [HttpPost]
     public async Task<IActionResult> Reject(Guid id, string reason = "")
     {
@@ -235,8 +238,10 @@ public class MerchantVerifyController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetMerchantBearings(Guid id, string? dataSource = null, bool onlyOnSale = false, int pageSize = 9999)
+    public async Task<IActionResult> GetMerchantBearings(Guid id, string? dataSource = null, bool onlyOnSale = false, int pageSize = 100)
     {
+        // 改动说明（2026-11-30）：分页上限 100，避免一次拉全表
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var client = _factory.CreateClient("ApiClient");
         try
         {

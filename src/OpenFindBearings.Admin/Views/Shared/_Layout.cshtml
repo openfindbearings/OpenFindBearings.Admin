@@ -134,7 +134,11 @@
                         @* 改动说明（v1.49.4 意见反馈）：用户提交的建议/问题/举报，按 feedback.view 显示 *@
                         @if (HasPerm("feedback.view"))
                         {
-                        <li><a asp-controller="Feedback" asp-action="Index" class="nav-link" data-page="feedback"><i class="fas fa-circle"></i><span>意见反馈</span></a></li>
+                        @if (HasPerm("review.manage"))
+{
+    <li><a asp-controller="Review" asp-action="Index" class="nav-link" data-page="review"><i class="fas fa-star-half-alt"></i><span>评价管理</span></a></li>
+}
+<li><a asp-controller="Feedback" asp-action="Index" class="nav-link" data-page="feedback"><i class="fas fa-circle"></i><span>意见反馈</span></a></li>
                         }
                         @* 改动说明（v2.18.0 通用扩展点）：并入扩展模块声明在"审核"分组的菜单项（开源无模块=无） *@
                         @foreach (var module in Modules)

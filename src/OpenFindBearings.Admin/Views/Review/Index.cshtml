@@ -1,0 +1,178 @@
+@{
+    ViewData["Title"] = "评价管理";
+    var items = ViewBag.Items as List<OpenFindBearings.Admin.Controllers.ReviewController.ReviewItem> ?? new();
+    var reports = ViewBag.Reports as List<OpenFindBearings.Admin.Controllers.ReviewController.ReportItem> ?? new();
+    var total = (int)(ViewBag.Total ?? 0);
+    var page = (int)(ViewBag.Page ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 20);
+    var status = ViewBag.Status as int?;
+    var totalPages = (int)Math.Ceiling((double)total / pageSize);
+    string Iso(DateTime? dt) => dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "-";
+    string StatusText(int s) => s switch { 1 => "待审", 2 => "已发布", 3 => "已驳回", 4 => "已隐藏", 5 => "已删除", _ => "-" };
+    string StatusClass(int s) => s switch { 1 => "bg-warning text-dark", 2 => "bg-success", 3 => "bg-secondary", 4 => "bg-dark", 5 => "bg-danger", _ => "bg-secondary" };
+    var tabs = new[] { (Key: (int?)1, Label: "待审"), (Key: (int?)2, Label: "已发布"), (Key: (int?)3, Label: "已驳回"), (Key: (int?)4, Label: "已隐藏"), (Key: (int?)null, Label: "全部") };
+}
+
+<div class="page-header">
+    <div>
+        <h4><i class="fas fa-star-half-alt"></i> 评价管理</h4>
+        <p>共 @total 条；高危内容已在提交时拦截，此处处理机审命中的待审评价与用户举报。评价仅统计已发布状态进入商家评分。</p>
+    </div>
+</div>
+
+@if (ViewBag.Error != null)
+{
+    <div class="alert alert-danger">@ViewBag.Error</div>
+}
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+<ul class="nav nav-tabs mb-3">
+    @foreach (var tab in tabs)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(status == tab.Key ? "active" : "")"
+               href="?status=@(tab.Key?.ToString() ?? "")&page=1">@tab.Label</a>
+        </li>
+    }
+</ul>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h6 class="mb-0">待处理举报（@reports.Count）</h6>
+    </div>
+    <div class="card-body p-0">
+        @if (reports.Count == 0)
+        {
+            <div class="p-3 text-muted small">暂无待处理举报</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width:100px">举报类型</th>
+                            <th>被举报内容</th>
+                            <th style="width:90px">评价状态</th>
+                            <th style="width:140px" class="d-none d-md-table-cell">举报时间</th>
+                            <th style="width:160px" class="text-center">处理</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in reports)
+                        {
+                            <tr>
+                                <td>@switch (r.ReasonType) { case 1: <text>虚假评价</text> break; case 2: <text>辱骂攻击</text> break; case 3: <text>广告引流</text> break; case 4: <text>侵权</text> break; default: <text>其他</text> break; }</td>
+                                <td class="small">@(string.IsNullOrWhiteSpace(r.ReviewContent) ? "-" : r.ReviewContent)</td>
+                                <td><span class="badge @StatusClass(r.ReviewStatus)">@StatusText(r.ReviewStatus)</span></td>
+                                <td class="small text-muted d-none d-md-table-cell" data-utc="@Iso(r.CreatedAt)">@Iso(r.CreatedAt)</td>
+                                <td class="text-center">
+                                    <form method="post" asp-action="HandleReport" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.Id" />
+                                        <input type="hidden" name="status" value="@status" />
+                                        <input type="hidden" name="page" value="@(page)" />
+                                        <button type="submit" name="upheld" value="true" class="btn btn-sm btn-outline-success">成立并隐藏</button>
+                                        <button type="submit" name="upheld" value="false" class="btn btn-sm btn-outline-secondary">不成立</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        @if (items.Count == 0)
+        {
+            <div class="p-3 text-muted small">暂无评价</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width:140px">商家</th>
+                            <th style="width:90px">评分</th>
+                            <th>内容</th>
+                            <th style="width:150px" class="d-none d-md-table-cell">标签</th>
+                            <th style="width:80px">状态</th>
+                            <th style="width:140px" class="d-none d-md-table-cell">提交时间</th>
+                            <th style="width:220px" class="text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var it in items)
+                        {
+                            <tr>
+                                <td class="small">@(it.MerchantName ?? it.MerchantId.ToString()[..8])</td>
+                                <td><span class="text-warning">@(new string('★', it.Rating))</span><span class="text-muted">@(new string('☆', 5 - it.Rating))</span></td>
+                                <td class="small">
+                                    @(string.IsNullOrWhiteSpace(it.Content) ? "-" : it.Content)
+                                    @if (!string.IsNullOrWhiteSpace(it.RejectReason))
+                                    {
+                                        <div class="text-danger small">驳回原因：@it.RejectReason</div>
+                                    }
+                                </td>
+                                <td class="small text-muted d-none d-md-table-cell">@string.Join(" · ", it.Tags)</td>
+                                <td><span class="badge @StatusClass(it.Status)">@StatusText(it.Status)</span></td>
+                                <td class="small text-muted d-none d-md-table-cell" data-utc="@Iso(it.CreatedAt)">@Iso(it.CreatedAt)</td>
+                                <td class="text-center">
+                                    <form method="post" asp-action="Moderate" class="d-inline-flex gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@it.Id" />
+                                        <input type="hidden" name="status" value="@status" />
+                                        <input type="hidden" name="page" value="@(page)" />
+                                        <button type="submit" name="action" value="1" class="btn btn-sm btn-outline-success">通过</button>
+                                        <button type="submit" name="action" value="2" class="btn btn-sm btn-outline-warning" onclick="return confirm('确认驳回该评价？')">驳回</button>
+                                        <button type="submit" name="action" value="3" class="btn btn-sm btn-outline-secondary">隐藏</button>
+                                        <button type="submit" name="action" value="4" class="btn btn-sm btn-outline-danger" onclick="return confirm('确认删除该评价？删除后不可恢复展示')">删除</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    @if (totalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <small class="text-muted">第 @(page) / @totalPages 页</small>
+            <div>
+                @if (page > 1)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-page="@(page - 1)">上一页</a>
+                }
+                @if (page < totalPages)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-page="@(page + 1)">下一页</a>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card mt-3">
+    <div class="card-header"><h6 class="mb-0">敏感词词库</h6></div>
+    <div class="card-body">
+        <p class="text-muted small mb-2">
+            词库维护界面在闭源版本提供；开源版可经 <code>GET/POST/PUT /api/admin/sensitive-words</code> 接口或直接写库维护。
+            代码仓只内置广告引流与辱骂类基础词，涉政、暴恐、色情、违禁、赌博诈骗分类必须由部署方按所在地法规导入。
+        </p>
+        <a class="btn btn-sm btn-outline-primary" asp-action="SensitiveWords">查看词库</a>
+    </div>
+</div>

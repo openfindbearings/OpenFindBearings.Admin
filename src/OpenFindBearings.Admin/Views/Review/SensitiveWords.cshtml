@@ -1,0 +1,121 @@
+@{
+    ViewData["Title"] = "敏感词词库";
+    var items = ViewBag.Items as List<OpenFindBearings.Admin.Controllers.ReviewController.SensitiveWordItem> ?? new();
+    var total = (int)(ViewBag.Total ?? 0);
+    var pageNo = (int)(ViewBag.Page ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 50);
+    var level = ViewBag.Level as int?;
+    var keyword = (string?)ViewBag.Keyword ?? "";
+    var enabled = ViewBag.Enabled as bool?;
+    var totalPages = (int)Math.Ceiling((double)total / pageSize);
+    string LevelText(int l) => l switch { 1 => "高危(拒绝)", 2 => "中危(待审)", 3 => "低危", _ => "-" };
+    string LevelClass(int l) => l switch { 1 => "bg-danger", 2 => "bg-warning text-dark", _ => "bg-secondary" };
+}
+
+<div class="page-header">
+    <div>
+        <h4><i class="fas fa-filter"></i> 敏感词词库</h4>
+        <p>共 @total 条；命中高危直接拒绝提交，中低危转人工审核。词条修改后 5 分钟内生效（管理端保存会主动失效缓存）。</p>
+    </div>
+</div>
+
+@if (ViewBag.Error != null)
+{
+    <div class="alert alert-danger">@ViewBag.Error</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label class="form-label small mb-1">级别</label>
+                <select name="level" class="form-select form-select-sm">
+                    <option value="">全部</option>
+                    <option value="1" selected="@(level == 1)">高危(拒绝)</option>
+                    <option value="2" selected="@(level == 2)">中危(待审)</option>
+                    <option value="3" selected="@(level == 3)">低危</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-1">状态</label>
+                <select name="enabled" class="form-select form-select-sm">
+                    <option value="">全部</option>
+                    <option value="true" selected="@(enabled == true)">启用</option>
+                    <option value="false" selected="@(enabled == false)">停用</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-1">关键词</label>
+                <input name="keyword" value="@keyword" class="form-control form-control-sm" placeholder="按词条搜索" />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Index">返回评价</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        @if (items.Count == 0)
+        {
+            <div class="p-3 text-muted small">暂无词条</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width:220px">词条</th>
+                            <th style="width:120px">级别</th>
+                            <th style="width:120px">分类</th>
+                            <th style="width:80px">状态</th>
+                            <th>备注</th>
+                            <th style="width:150px" class="d-none d-md-table-cell">创建时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var w in items)
+                        {
+                            <tr>
+                                <td><code>@w.Word</code></td>
+                                <td><span class="badge @LevelClass(w.Level)">@LevelText(w.Level)</span></td>
+                                <td class="small">@w.Category</td>
+                                <td>
+                                    @if (w.Enabled)
+                                    {
+                                        <span class="badge bg-success">启用</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">停用</span>
+                                    }
+                                </td>
+                                <td class="small text-muted">@(string.IsNullOrWhiteSpace(w.Remark) ? "-" : w.Remark)</td>
+                                <td class="small text-muted d-none d-md-table-cell" data-utc="@w.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ")">@w.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    @if (totalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <small class="text-muted">第 @pageNo / @totalPages 页</small>
+            <div>
+                @if (pageNo > 1)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="SensitiveWords" asp-route-level="@level" asp-route-keyword="@keyword" asp-route-enabled="@enabled" asp-route-page="@(pageNo - 1)">上一页</a>
+                }
+                @if (pageNo < totalPages)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="SensitiveWords" asp-route-level="@level" asp-route-keyword="@keyword" asp-route-enabled="@enabled" asp-route-page="@(pageNo + 1)">下一页</a>
+                }
+            </div>
+        </div>
+    }
+</div>

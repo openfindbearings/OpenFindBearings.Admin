@@ -39,6 +39,22 @@ public class HomeController : Controller
         return Json(result);
     }
 
+    /// <summary>
+    /// 登录页服务状态（匿名可读）：只回服务名与是否在线，不含 message。
+    /// 改动说明（2026-12-01 修复登录页服务状态空白）：登录页是匿名的，而 Status 动作在安全加固后
+    /// 仅登录可读，登录页脚本拉取会收到 302 导致整块空白。此处单独提供脱敏端点：
+    /// message 含下游异常原文（内部地址/端口），故不下发，登录页只需"在线/离线"两态。
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet]
+    public async Task<IActionResult> PublicStatus()
+    {
+        var result = await _health.CheckAllAsync();
+        return Json(result.ToDictionary(
+            kv => kv.Key,
+            kv => new { available = kv.Value.Available }));
+    }
+
 
     public async Task<IActionResult> DashboardStats()
     {

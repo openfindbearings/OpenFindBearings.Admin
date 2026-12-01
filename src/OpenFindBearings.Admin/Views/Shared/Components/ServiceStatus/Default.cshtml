@@ -16,13 +16,16 @@
     <tbody></tbody>
 </table>
 <script>
-    // 遍历 /Home/Status 返回的各项生成服务状态行；已知键用中文/大写展示，未知键原样显示
+    // 遍历服务状态接口生成服务状态行；已知键用中文/大写展示，未知键原样显示
     // （扩展模块经 IAdminModule 追加的健康项随之自动出现，视图层无需特判）
+    // 改动说明（2026-12-01 修复登录页空白）：登录页匿名，走脱敏的 PublicStatus（只有在线/离线）；
+    // 仪表盘已登录，仍走 Status 以保留详情列
     (function () {
         var showDetails = @(showDetails ? "true" : "false");
         var labelMap = { 'Api': 'API', 'Identity': 'Identity' };
+        var endpoint = showDetails ? '/Home/Status' : '/Home/PublicStatus';
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', '/Home/Status', true);
+        xhr.open('GET', endpoint, true);
         xhr.onload = function () {
             if (xhr.status !== 200) return;
             var data = JSON.parse(xhr.responseText);

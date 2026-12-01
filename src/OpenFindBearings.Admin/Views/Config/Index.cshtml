@@ -9,19 +9,43 @@
     // 段位档位表（v2.12.0 等级玩法新增"等级段位"tab）
     var pointLevels = ViewBag.PointLevels as List<OpenFindBearings.Admin.Models.DTOs.PointLevelDto> ?? new();
 
-    // 分组名映射为中文
-    // 改动说明：v1.28.0 补 Business 组映射（BusinessClock 时区偏移种子落此组）；
-    //           移除 General / Performance / RateLimit / Reliability 四项历史残留映射
+    // 分组名映射为中文（v1.59.30 分组重划分：原 Business 组按业务域拆为 Sourcing/Merchant/Points/System）
     var groupNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["Site"] = "站点设置",
+        ["Site"] = "站点信息",
         ["Price"] = "价格显示",
-        ["System"] = "系统设置",
-        ["Business"] = "业务设置"
+        ["Mobile"] = "移动端",
+        ["Sourcing"] = "寻货",
+        ["Merchant"] = "商家等级",
+        ["Points"] = "积分与金库",
+        ["System"] = "系统运行",
+        ["Admin"] = "后台账号"
     };
 
-    // tab 展示次序：常用组在前，未知组按字母序垫底（积分任务恒为最后一个 tab）
-    var tabOrder = new[] { "Site", "Price", "System", "Business" };
+    // 分组图标（左侧导航用，避免每项都长一样）
+    var groupIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Site"] = "fa-globe",
+        ["Price"] = "fa-tag",
+        ["Mobile"] = "fa-mobile-alt",
+        ["Sourcing"] = "fa-search",
+        ["Merchant"] = "fa-store",
+        ["Points"] = "fa-coins",
+        ["System"] = "fa-sliders-h",
+        ["Admin"] = "fa-user-shield"
+    };
+
+    // tab 展示次序：平台 → 业务 → 系统 → 后台账号（未知组按字母序垫底）
+    var tabOrder = new[] { "Site", "Price", "Mobile", "Sourcing", "Merchant", "Points", "System", "Admin" };
+
+    // 左侧导航分组（v1.59.30）：8 个配置组 + 4 个玩法页纵向按域归类，不再横排成一大条
+    var navSections = new (string Title, string[] Groups)[]
+    {
+        ("基础配置", new[] { "Site", "Price", "Mobile" }),
+        ("业务规则", new[] { "Sourcing", "Merchant", "Points" }),
+        ("系统", new[] { "System", "Admin" })
+    };
+    var knownGroupKeys = navSections.SelectMany(s => s.Groups).ToArray();
     var orderedGroups = (groupedItems ?? Enumerable.Empty<IGrouping<string, SystemConfigDto>>())
         .OrderBy(g =>
         {
@@ -36,7 +60,7 @@
 <div class="page-header">
     <div>
         <h4><i class="fas fa-sliders"></i> 系统配置</h4>
-        <p>平台业务参数按域分组，保存后实时生效；勋章管理为最后一个页签。</p>
+        <p>平台参数按域分组：左侧选择配置组，右侧编辑；保存后实时生效。</p>
     </div>
 </div>
 
@@ -55,50 +79,89 @@
     </div>
 }
 
-@* v1.28.0：系统配置由纵向多卡片改为 tab 页签组织，积分任务并入为最后一个页签；
-   URL ?tab=xxx 记忆当前页签（保存回跳后不丢位置） *@
-<ul class="nav nav-tabs ofb-tabs mb-3" role="tablist">
-    @foreach (var group in orderedGroups)
-    {
-        var gk = group.Key;
-        var dn = groupNames.TryGetValue(gk, out var n) ? n : gk;
-        <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-@gk.ToLowerInvariant()-tab" data-bs-toggle="tab" data-bs-target="#tab-@gk.ToLowerInvariant()"
-                    type="button" role="tab" data-tabkey="@gk">
-                <i class="fas fa-cog me-1"></i>@dn
-            </button>
-        </li>
-    }
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" id="tab-points-tab" data-bs-toggle="tab" data-bs-target="#tab-points"
-                type="button" role="tab" data-tabkey="points">
-            <i class="fas fa-coins me-1"></i>积分任务
-        </button>
-    </li>
-    @* v2.12.0 等级玩法：段位档位表管理页签 *@
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" id="tab-levels-tab" data-bs-toggle="tab" data-bs-target="#tab-levels"
-                type="button" role="tab" data-tabkey="levels">
-            <i class="fas fa-medal me-1"></i>等级段位
-        </button>
-    </li>
-    @* v2.6.0 M3：商家集体任务定义管理页签 *@
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" id="tab-merchattasks-tab" data-bs-toggle="tab" data-bs-target="#tab-merchattasks"
-                type="button" role="tab" data-tabkey="merchattasks">
-            <i class="fas fa-users me-1"></i>商家任务
-        </button>
-    </li>
-    @* v2.22.0 菜单收敛：勋章管理并入系统配置，作为最后一个页签 *@
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" id="tab-achievements-tab" data-bs-toggle="tab" data-bs-target="#tab-achievements"
-                type="button" role="tab" data-tabkey="achievements">
-            <i class="fas fa-trophy me-1"></i>勋章管理
-        </button>
-    </li>
-</ul>
+@* 改动说明（v1.59.30 配置分组重划分）：顶部横排页签改为左侧纵向分组导航。
+   8 个配置组 + 4 个玩法页共 12 项，横排要折行并横向滚动；纵向按"基础配置/业务规则/系统/玩法"归类，
+   每项右侧标出该组配置条数。URL ?tab=xxx 仍记忆当前项（保存回跳后不丢位置） *@
+<div class="config-shell">
+    <aside class="config-nav">
+        @foreach (var navSection in navSections)
+        {
+            var sectionGroups = orderedGroups
+                .Where(g => navSection.Groups.Contains(g.Key, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (sectionGroups.Count == 0) { continue; }
+            <div class="config-nav-title">@navSection.Title</div>
+            <ul class="nav flex-column" role="tablist">
+                @foreach (var group in sectionGroups)
+                {
+                    var gk = group.Key;
+                    var dn = groupNames.TryGetValue(gk, out var n) ? n : gk;
+                    var icon = groupIcons.TryGetValue(gk, out var ic) ? ic : "fa-cog";
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-@gk.ToLowerInvariant()-tab" data-bs-toggle="tab" data-bs-target="#tab-@gk.ToLowerInvariant()"
+                                type="button" role="tab" data-tabkey="@gk">
+                            <i class="fas @icon"></i><span>@dn</span><span class="count">@group.Count()</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        @* 未知分组（未来新增组未登记中文名时）归入"其他"，不隐藏任何配置项 *@
+        @{
+            var otherGroups = orderedGroups
+                .Where(g => !knownGroupKeys.Contains(g.Key, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+        }
+        @if (otherGroups.Count > 0)
+        {
+            <div class="config-nav-title">其他</div>
+            <ul class="nav flex-column" role="tablist">
+                @foreach (var group in otherGroups)
+                {
+                    var gk = group.Key;
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-@gk.ToLowerInvariant()-tab" data-bs-toggle="tab" data-bs-target="#tab-@gk.ToLowerInvariant()"
+                                type="button" role="tab" data-tabkey="@gk">
+                            <i class="fas fa-cog"></i><span>@gk</span><span class="count">@group.Count()</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
 
-<div class="tab-content">
+        <div class="config-nav-title">玩法配置</div>
+        <ul class="nav flex-column" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-points-tab" data-bs-toggle="tab" data-bs-target="#tab-points"
+                        type="button" role="tab" data-tabkey="points">
+                    <i class="fas fa-list-ol"></i><span>积分任务</span>
+                </button>
+            </li>
+            @* v2.12.0 等级玩法：段位档位表管理页签 *@
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-levels-tab" data-bs-toggle="tab" data-bs-target="#tab-levels"
+                        type="button" role="tab" data-tabkey="levels">
+                    <i class="fas fa-medal"></i><span>等级段位</span>
+                </button>
+            </li>
+            @* v2.6.0 M3：商家集体任务定义管理页签 *@
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-merchattasks-tab" data-bs-toggle="tab" data-bs-target="#tab-merchattasks"
+                        type="button" role="tab" data-tabkey="merchattasks">
+                    <i class="fas fa-users"></i><span>商家任务</span>
+                </button>
+            </li>
+            @* v2.22.0 菜单收敛：勋章管理并入系统配置 *@
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-achievements-tab" data-bs-toggle="tab" data-bs-target="#tab-achievements"
+                        type="button" role="tab" data-tabkey="achievements">
+                    <i class="fas fa-trophy"></i><span>勋章管理</span>
+                </button>
+            </li>
+        </ul>
+    </aside>
+
+    <div class="tab-content config-content">
     @foreach (var group in orderedGroups)
     {
         var gk = group.Key;
@@ -412,6 +475,7 @@
     <div class="tab-pane fade" id="tab-achievements" role="tabpanel" aria-labelledby="tab-achievements-tab">
         @await Html.PartialAsync("_Achievements")
     </div>
+    </div>
 </div>
 
 <!-- 编辑配置弹窗 -->
@@ -462,7 +526,7 @@
     var params = new URLSearchParams(window.location.search);
     var want = (params.get('tab') || '').toLowerCase();
     var target = want ? document.getElementById('tab-' + want + '-tab') : null;
-    if (!target) { target = document.querySelector('.nav-tabs .nav-link'); }
+    if (!target) { target = document.querySelector('.config-nav .nav-link'); }
     if (target) { new bootstrap.Tab(target).show(); }
 })();
 

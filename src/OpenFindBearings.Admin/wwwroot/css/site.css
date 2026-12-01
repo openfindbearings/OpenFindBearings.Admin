@@ -357,3 +357,71 @@ body.dark-theme .main-footer { background: var(--bg-card); }
    （搜索图标按钮曾被压成蓝点）。 */
 .table th { white-space: nowrap; }
 .btn { white-space: nowrap; flex-shrink: 0; }
+/* 改动说明（v1.59.30 配置分组重划分）：系统配置页改为左侧纵向分组导航 + 右侧内容。
+   原来 12 个页签横排要折行并横向滚动，纵向按"基础/业务/系统/玩法"归类更好找。 */
+.config-shell {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.config-nav {
+    flex: 0 0 220px;
+    width: 220px;
+    background: var(--bg-card, #fff);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 8px;
+    padding: 6px 0 10px;
+    position: sticky;
+    top: calc(var(--topbar-h, 50px) + 12px);
+    max-height: calc(100vh - var(--topbar-h, 50px) - 24px);
+    overflow-y: auto;
+}
+
+.config-nav-title {
+    font-size: 12px;
+    color: var(--text-secondary, #6c757d);
+    padding: 10px 16px 4px;
+    letter-spacing: .5px;
+}
+
+.config-nav .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: calc(100% - 16px);
+    margin: 1px 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary, #212529);
+    text-align: left;
+    font-size: 14px;
+}
+
+.config-nav .nav-link:hover {
+    background: var(--bg-main, #f4f6f9);
+}
+
+.config-nav .nav-link.active {
+    background: rgba(26, 187, 156, .12);
+    color: #1abb9c;
+    font-weight: 600;
+}
+
+.config-nav .nav-link .count {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-muted, #888);
+}
+
+.config-content {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (max-width: 991.98px) {
+    .config-shell { flex-direction: column; }
+    .config-nav { flex: none; width: 100%; position: static; max-height: none; }
+}

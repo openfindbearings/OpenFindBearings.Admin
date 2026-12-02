@@ -88,7 +88,7 @@ public class ReviewController : Controller
     /// <summary>评价处置：approve / reject / hide / remove</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Moderate(Guid id, int action, string? reason, int? status, int page)
+    public async Task<IActionResult> Moderate(Guid id, int action, string? reason, int? status, int page, Guid? merchantId = null)
     {
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
@@ -106,7 +106,7 @@ public class ReviewController : Controller
             TempData["Error"] = ApiErrorText(text) ?? "处理失败";
         }
 
-        return RedirectToAction(nameof(Index), new { status, page = Math.Max(1, page) });
+        return RedirectToAction(nameof(Index), new { status, merchantId, page = Math.Max(1, page) });
     }
 
     /// <summary>处理举报：upheld=true 成立（同时隐藏评价）</summary>

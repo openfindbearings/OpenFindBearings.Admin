@@ -1,4 +1,4 @@
-@{
+﻿@{
     ViewData["Title"] = "评价管理";
     var items = ViewBag.Items as List<OpenFindBearings.Admin.Controllers.ReviewController.ReviewItem> ?? new();
     var reports = ViewBag.Reports as List<OpenFindBearings.Admin.Controllers.ReviewController.ReportItem> ?? new();
@@ -121,6 +121,10 @@
                                 <td><span class="text-warning">@(new string('★', it.Rating))</span><span class="text-muted">@(new string('☆', 5 - it.Rating))</span></td>
                                 <td class="small">
                                     @(string.IsNullOrWhiteSpace(it.Content) ? "-" : it.Content)
+                                    @if (!string.IsNullOrWhiteSpace(it.ReviewerDisplayName))
+                                    {
+                                        <div class="text-muted small">评价人：@it.ReviewerDisplayName</div>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(it.RejectReason))
                                     {
                                         <div class="text-danger small">驳回原因：@it.RejectReason</div>
@@ -130,13 +134,16 @@
                                 <td><span class="badge @StatusClass(it.Status)">@StatusText(it.Status)</span></td>
                                 <td class="small text-muted d-none d-md-table-cell" data-utc="@Iso(it.CreatedAt)">@Iso(it.CreatedAt)</td>
                                 <td class="text-center">
-                                    <form method="post" asp-action="Moderate" class="d-inline-flex gap-1">
+                                    <form method="post" asp-action="Moderate" class="d-inline-flex gap-1 flex-wrap align-items-center">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@it.Id" />
                                         <input type="hidden" name="status" value="@status" />
                                         <input type="hidden" name="page" value="@(page)" />
+                                        <input type="hidden" name="merchantId" value="@ViewBag.MerchantId" />
+                                        @* 改动说明（v1.0.1）：此前表单没有 reason，驳回必然被服务端拒绝；现补必填原因 *@
+                                        <input type="text" name="reason" class="form-control form-control-sm" style="width:120px" maxlength="200" placeholder="驳回原因（驳回必填）" />
                                         <button type="submit" name="action" value="1" class="btn btn-sm btn-outline-success">通过</button>
-                                        <button type="submit" name="action" value="2" class="btn btn-sm btn-outline-warning" onclick="return confirm('确认驳回该评价？')">驳回</button>
+                                        <button type="submit" name="action" value="2" class="btn btn-sm btn-outline-warning" onclick="return requireRejectReason(this)">驳回</button>
                                         <button type="submit" name="action" value="3" class="btn btn-sm btn-outline-secondary">隐藏</button>
                                         <button type="submit" name="action" value="4" class="btn btn-sm btn-outline-danger" onclick="return confirm('确认删除该评价？删除后不可恢复展示')">删除</button>
                                     </form>
@@ -155,11 +162,11 @@
             <div>
                 @if (page > 1)
                 {
-                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-page="@(page - 1)">上一页</a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-merchantId="@ViewBag.MerchantId" asp-route-page="@(page - 1)">上一页</a>
                 }
                 @if (page < totalPages)
                 {
-                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-page="@(page + 1)">下一页</a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-status="@status" asp-route-merchantId="@ViewBag.MerchantId" asp-route-page="@(page + 1)">下一页</a>
                 }
             </div>
         </div>
@@ -176,3 +183,14 @@
         <a class="btn btn-sm btn-outline-primary" asp-action="SensitiveWords">查看词库</a>
     </div>
 </div>
+<script>
+    // 改动说明（v1.0.1）：驳回必须先填原因——服务端对空原因直接拒绝，前端补即时校验
+    function requireRejectReason(btn) {
+        var input = btn.form.querySelector('input[name="reason"]');
+        if (!input || !input.value.trim()) {
+            alert('驳回必须填写原因');
+            return false;
+        }
+        return true;
+    }
+</script>

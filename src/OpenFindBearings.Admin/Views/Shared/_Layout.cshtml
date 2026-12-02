@@ -101,7 +101,7 @@
                     </ul>
                 </li>
                 }
-                @if (HasPerm("review.sync", "correction.review", "merchant.verify", "sourcing.view"))
+                @if (HasPerm("review.sync", "correction.review", "merchant.verify", "sourcing.view", "review.manage", "feedback.view"))
                 {
                 <li class="has-sub">
                     <a href="#" class="nav-link toggle-sub" data-target="sub-review">
@@ -132,13 +132,15 @@
                         }
                         @* 改动说明（v2.22.0 菜单次序）：意见反馈移到开源审核项末尾；闭源扩展模块项仍排在其后 *@
                         @* 改动说明（v1.49.4 意见反馈）：用户提交的建议/问题/举报，按 feedback.view 显示 *@
+                        @* 改动说明（v1.0.0 评价系统）：评价管理按 review.manage 独立成块，
+                           原先嵌在 feedback.view 块内会导致只持 review.manage 者看不到入口 *@
+                        @if (HasPerm("review.manage"))
+                        {
+                        <li><a asp-controller="Review" asp-action="Index" class="nav-link" data-page="review"><i class="fas fa-circle"></i><span>评价管理</span></a></li>
+                        }
                         @if (HasPerm("feedback.view"))
                         {
-                        @if (HasPerm("review.manage"))
-{
-    <li><a asp-controller="Review" asp-action="Index" class="nav-link" data-page="review"><i class="fas fa-star-half-alt"></i><span>评价管理</span></a></li>
-}
-<li><a asp-controller="Feedback" asp-action="Index" class="nav-link" data-page="feedback"><i class="fas fa-circle"></i><span>意见反馈</span></a></li>
+                        <li><a asp-controller="Feedback" asp-action="Index" class="nav-link" data-page="feedback"><i class="fas fa-circle"></i><span>意见反馈</span></a></li>
                         }
                         @* 改动说明（v2.18.0 通用扩展点）：并入扩展模块声明在"审核"分组的菜单项（开源无模块=无） *@
                         @foreach (var module in Modules)

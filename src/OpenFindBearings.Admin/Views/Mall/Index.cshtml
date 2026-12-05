@@ -8,7 +8,7 @@
     // 时区规则：闪购窗口以 UTC 存储，展示与录入的本地化转换全部交给浏览器 JS
     //   （data-utc 输出 ISO 串 → datetime-local 本地值；提交前本地 → UTC 隐藏域），服务端不做时区转换
     // v3.0.0 商品域：类型按 Kind 语义展示（1=实物商品，2=服务权益）
-    string CategoryName(int c) => c switch { 1 => "实物商品", 2 => "服务权益", _ => "未知" };
+    string KindName(int c) => c switch { 1 => "实物商品", 2 => "服务权益", _ => "未知" };
     string Iso(DateTime? dt) => dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "";
     var items = Model.Items;
     var canVerify = PanelPerms.Has(User, "merchant.verify");
@@ -75,7 +75,7 @@
                         <tr>
                             <td><code class="small">@m.Key</code></td>
                             <td>@m.Name</td>
-                            <td class="d-none d-md-table-cell">@CategoryName(m.Kind)</td>
+                            <td class="d-none d-md-table-cell">@KindName(m.Kind)</td>
                             @* 改动说明（v2.10.0 寻货置顶）：置顶卡展示对象类型（商品/需求），非置顶卡显示 - *@
                             <td class="d-none d-lg-table-cell">@(m.Kind == 2 ? (m.TargetKind == 2 ? "寻货需求" : "商品") : "-")</td>
                             <td>@m.PointsPrice</td>
@@ -310,7 +310,7 @@
                         </div>
                         <div class="col-md-4 mb-2">
                             <label class="form-label">时长（小时）</label>
-                            <input type="number" name="durationHours" class="form-control" min="1" />
+                            <input type="number" name="durationHours" class="form-control" min="1" required />
                         </div>
                     </div>
                     <div class="row">

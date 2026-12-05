@@ -1,4 +1,4 @@
-@model MallIndexVm
+﻿@model MallIndexVm
 @inject IConfiguration Configuration
 @{
     ViewData["Title"] = "商城管理";
@@ -7,7 +7,8 @@
     //   托管中礼品单（争议退款队列）。
     // 时区规则：闪购窗口以 UTC 存储，展示与录入的本地化转换全部交给浏览器 JS
     //   （data-utc 输出 ISO 串 → datetime-local 本地值；提交前本地 → UTC 隐藏域），服务端不做时区转换
-    string CategoryName(int c) => c switch { 1 => "置顶卡", 2 => "寻货次数包（预留）", 3 => "实物礼品", _ => "未知" };
+    // v3.0.0 商品域：类型按 Kind 语义展示（1=实物商品，2=服务权益）
+    string KindName(int c) => c switch { 1 => "实物商品", 2 => "服务权益", _ => "未知" };
     string Iso(DateTime? dt) => dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "";
     var items = Model.Items;
     var canVerify = PanelPerms.Has(User, "merchant.verify");
@@ -38,10 +39,18 @@
 <div class="tab-content">
     <div class="tab-pane fade show active" id="pane-items" role="tabpanel">
 <div class="card">
-@* 阅读说明：v1.52.0 卡片头信息行改用 filter-bar，与其它列表页横条样式统一 *@
+    @* 阅读说明：v1.52.0 卡片头信息行改用 filter-bar，与其它列表页横条样式统一 *@
     <div class="filter-bar justify-content-between">
-        <span>平台权益目录（@items.Count 个）</span>
-        <span class="text-muted small">价格为平台统一售价，积分兑换比例在系统配置中生效</span>
+        <span>商品目录（@items.Count 个）</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">价格由平台统一定价，保存后即时生效</span>
+            @if (canEdit)
+            {
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createItemModal">
+                    <i class="fas fa-plus"></i> 新增服务商品
+                </button>
+            }
+        </div>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -50,11 +59,9 @@
                     <tr>
                         <th>商品键</th>
                         <th>名称</th>
-                        <th class="d-none d-md-table-cell">类别</th>
+                        <th class="d-none d-md-table-cell">类型</th>
                         <th class="d-none d-lg-table-cell">置顶对象</th>
-                        <th>常规价</th>
-                        <th class="d-none d-md-table-cell">闪购价</th>
-                        <th class="d-none d-md-table-cell">闪购窗口（本地时间）</th>
+                        <th>积分价</th>
                         <th class="d-none d-md-table-cell">时长</th>
                         <th>库存</th>
                         <th class="d-none d-md-table-cell">已售</th>
@@ -68,23 +75,10 @@
                         <tr>
                             <td><code class="small">@m.Key</code></td>
                             <td>@m.Name</td>
-                            <td class="d-none d-md-table-cell">@CategoryName(m.Category)</td>
+                            <td class="d-none d-md-table-cell">@KindName(m.Kind)</td>
                             @* 改动说明（v2.10.0 寻货置顶）：置顶卡展示对象类型（商品/需求），非置顶卡显示 - *@
-                            <td class="d-none d-lg-table-cell">@(m.Category == 1 ? (m.TargetKind == 2 ? "寻货需求" : "商品") : "-")</td>
-                            <td>@m.PointPrice</td>
-                            <td class="d-none d-md-table-cell">@(m.FlashPrice?.ToString() ?? "-")</td>
-                            <td class="d-none d-md-table-cell small">
-                                @if (m.FlashStart.HasValue && m.FlashEnd.HasValue)
-                                {
-                                    <span data-utc="@Iso(m.FlashStart)">-</span>
-                                    <span> ~ </span>
-                                    <span data-utc="@Iso(m.FlashEnd)">-</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">无</span>
-                                }
-                            </td>
+                            <td class="d-none d-lg-table-cell">@(m.Kind == 2 ? (m.TargetKind == 2 ? "寻货需求" : "商品") : "-")</td>
+                            <td>@m.PointsPrice</td>
                             <td class="d-none d-md-table-cell">@(m.DurationHours.HasValue ? m.DurationHours + " 小时" : "-")</td>
                             <td>@(m.Stock < 0 ? "不限" : m.Stock.ToString())</td>
                             <td class="d-none d-md-table-cell">@m.SoldCount</td>
@@ -98,9 +92,7 @@
                                     <button class="btn btn-sm btn-outline-primary btn-edit-item"
                                             title="编辑"
                                             data-id="@m.Id" data-name="@m.Name" data-desc="@m.Description"
-                                            data-icon="@m.Icon" data-price="@m.PointPrice"
-                                            data-flashprice="@(m.FlashPrice?.ToString() ?? "")"
-                                            data-flashstart="@Iso(m.FlashStart)" data-flashend="@Iso(m.FlashEnd)"
+                                            data-icon="@m.Icon" data-price="@m.PointsPrice"
                                             data-hours="@(m.DurationHours?.ToString() ?? "")"
                                             data-stock="@m.Stock" data-sort="@m.SortOrder"
                                             data-targetkind="@m.TargetKind"
@@ -221,8 +213,6 @@
         <div class="modal-content">
             <form method="post" asp-action="Update" id="itemForm">
                 <input type="hidden" name="id" id="itId" />
-                <input type="hidden" name="flashStartUtc" id="itStartUtc" />
-                <input type="hidden" name="flashEndUtc" id="itEndUtc" />
                 <div class="modal-header">
                     <h6 class="modal-title">编辑商品</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -244,12 +234,8 @@
                     </div>
                     <div class="row">
                         <div class="col-md-3 mb-2">
-                            <label class="form-label">常规价（积分；商品置顶卡=商家金）</label>
+                            <label class="form-label">积分价</label>
                             <input type="number" name="pointPrice" id="itPrice" class="form-control" min="0" required />
-                        </div>
-                        <div class="col-md-3 mb-2">
-                            <label class="form-label">闪购价（留空=无闪购）</label>
-                            <input type="number" name="flashPrice" id="itFlashPrice" class="form-control" min="0" />
                         </div>
                         <div class="col-md-3 mb-2">
                             <label class="form-label">时长（小时）</label>
@@ -271,15 +257,7 @@
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-md-5 mb-2">
-                            <label class="form-label">闪购开始（本地时间）</label>
-                            <input type="datetime-local" id="itStartLocal" class="form-control" />
-                        </div>
-                        <div class="col-md-5 mb-2">
-                            <label class="form-label">闪购结束（本地时间）</label>
-                            <input type="datetime-local" id="itEndLocal" class="form-control" />
-                        </div>
-                        <div class="col-md-2 mb-2">
+                        <div class="col-md-6 mb-2">
                             <label class="form-label">排序</label>
                             <input type="number" name="sortOrder" id="itSort" class="form-control" min="0" />
                         </div>
@@ -298,24 +276,72 @@
     </div>
 </div>
 
+<div class="modal fade" id="createItemModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" asp-action="Create">
+                <div class="modal-header">
+                    <h6 class="modal-title">新增服务商品</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-2">
+                            <label class="form-label">Key（全局唯一）</label>
+                            <input type="text" name="key" class="form-control" placeholder="如 pin_168h" required />
+                        </div>
+                        <div class="col-md-6 mb-2">
+                            <label class="form-label">名称</label>
+                            <input type="text" name="name" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">描述（用户可见）</label>
+                        <input type="text" name="description" class="form-control" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">图标键</label>
+                            <input type="text" name="icon" class="form-control" value="gift" />
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">积分价</label>
+                            <input type="number" name="pointPrice" class="form-control" min="0" required />
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">时长（小时）</label>
+                            <input type="number" name="durationHours" class="form-control" min="1" required />
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">库存（-1=不限）</label>
+                            <input type="number" name="stock" class="form-control" value="-1" min="-1" />
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">排序</label>
+                            <input type="number" name="sortOrder" class="form-control" value="0" min="0" />
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="form-label">置顶对象</label>
+                            <select name="targetKind" class="form-select">
+                                <option value="1">商品（商家金定价）</option>
+                                <option value="2">寻货需求（积分定价）</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">创建</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
-    // 闪购窗口的本地化转换全部在浏览器完成（服务端只存 UTC）
-    function utcToLocalInput(iso) {
-        if (!iso) return '';
-        var d = new Date(iso);
-        if (isNaN(d.getTime())) return '';
-        var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-            'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-    }
-    function localInputToUtc(v) {
-        if (!v) return '';
-        var d = new Date(v);
-        if (isNaN(d.getTime())) return '';
-        return d.toISOString();
-    }
-
     document.querySelectorAll('.btn-edit-item').forEach(function (btn) {
         btn.addEventListener('click', function () {
             document.getElementById('itId').value = btn.dataset.id;
@@ -323,23 +349,14 @@
             document.getElementById('itDesc').value = btn.dataset.desc || '';
             document.getElementById('itIcon').value = btn.dataset.icon || '';
             document.getElementById('itPrice').value = btn.dataset.price || '0';
-            document.getElementById('itFlashPrice').value = btn.dataset.flashprice || '';
             document.getElementById('itHours').value = btn.dataset.hours || '';
             document.getElementById('itStock').value = btn.dataset.stock || '-1';
             document.getElementById('itSort').value = btn.dataset.sort || '0';
             // 改动说明（v2.10.0 寻货置顶）：回填置顶对象类型
             document.getElementById('itTargetKind').value = btn.dataset.targetkind || '1';
             document.getElementById('itEnabled').checked = btn.dataset.enabled === 'true';
-            document.getElementById('itStartLocal').value = utcToLocalInput(btn.dataset.flashstart);
-            document.getElementById('itEndLocal').value = utcToLocalInput(btn.dataset.flashend);
             new bootstrap.Modal(document.getElementById('editItemModal')).show();
         });
-    });
-
-    // 提交前把本地时间转回 UTC 隐藏域
-    document.getElementById('itemForm').addEventListener('submit', function () {
-        document.getElementById('itStartUtc').value = localInputToUtc(document.getElementById('itStartLocal').value);
-        document.getElementById('itEndUtc').value = localInputToUtc(document.getElementById('itEndLocal').value);
     });
 
     // v2.4.0 挂礼驳回：showPrompt 填原因后提交（原因商户可见）

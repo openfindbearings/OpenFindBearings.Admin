@@ -49,11 +49,11 @@ public class MallController : Controller
                         Name = x.GetProperty("name").GetString() ?? "",
                         Description = x.GetProperty("description").GetString() ?? "",
                         Icon = x.GetProperty("icon").GetString() ?? "",
-                        Category = x.GetProperty("category").GetInt32(),
-                        PointPrice = x.GetProperty("pointPrice").GetInt32(),
-                        FlashPrice = NumOrNull(x, "flashPrice"),
-                        FlashStart = DateOrNull(x, "flashStart"),
-                        FlashEnd = DateOrNull(x, "flashEnd"),
+                        // v3.0.0 商品域：kind/pointsPrice 为新字段，category/pointPrice 保留灰度回退
+                        Kind = x.TryGetProperty("kind", out var kd) ? kd.GetInt32()
+                            : (x.TryGetProperty("category", out var cat) ? cat.GetInt32() : 0),
+                        PointsPrice = x.TryGetProperty("pointsPrice", out var psp) ? psp.GetInt32()
+                            : (x.TryGetProperty("pointPrice", out var pp) ? pp.GetInt32() : 0),
                         DurationHours = NumOrNull(x, "durationHours"),
                         Stock = x.GetProperty("stock").GetInt32(),
                         SoldCount = x.GetProperty("soldCount").GetInt32(),
@@ -116,6 +116,40 @@ public class MallController : Controller
             // 降级空表：礼品审核/订单区无数据时给空态提示即可
         }
         return list;
+    }
+
+    /// <summary>新增平台服务商品（v3.0.0）：置顶卡/次数包等，Key 全局唯一</summary>
+    [HttpPost]
+    [PanelPermission("system.manage")]
+    public async Task<IActionResult> Create(string key, string name, string description, string icon,
+        int pointPrice, int? durationHours, int stock, int sortOrder, int targetKind = 1)
+    {
+        var apiBase = ApiUrlResolver.Api(_config);
+        var client = _factory.CreateClient("ApiClient");
+        try
+        {
+            var payload = new
+            {
+                key,
+                name,
+                description,
+                icon,
+                pointPrice,
+                durationHours,
+                stock,
+                sortOrder,
+                targetKind
+            };
+            var resp = await client.PostAsJsonAsync($"{apiBase}/api/admin/mall/items", payload);
+            TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode
+                ? "服务商品已创建"
+                : $"创建失败: {(int)resp.StatusCode}（Key 可能已存在）";
+        }
+        catch (Exception ex)
+        {
+            TempData["Error"] = $"创建失败: {ex.Message}";
+        }
+        return RedirectToAction("Index");
     }
 
     /// <summary>挂礼审核通过并定档（平台统一定价）</summary>
@@ -194,7 +228,7 @@ public class MallController : Controller
     [HttpPost]
     [PanelPermission("system.manage")]
     public async Task<IActionResult> Update(Guid id, string name, string description, string icon,
-        int pointPrice, int? flashPrice, string? flashStartUtc, string? flashEndUtc,
+        int pointPrice,
         int? durationHours, int stock, int sortOrder, bool enabled,
         // 改动说明（v2.10.0 寻货置顶）：置顶对象类型透传 API（1=商品/2=需求）
         int targetKind = 1)
@@ -209,12 +243,6 @@ public class MallController : Controller
                 description,
                 icon,
                 pointPrice,
-                flashPrice,
-                // 改动说明（时区规则）：服务端不做时区转换——闪购窗口由前端 JS 把本地输入转成
-                //   UTC ISO 串（隐藏域 flashStartUtc/flashEndUtc）后提交，这里只按 UTC 解析透传。
-                //   未设闪购价则窗口一并清空，避免残留窗口影响后续改价
-                flashStart = flashPrice.HasValue ? ParseUtc(flashStartUtc) : (DateTime?)null,
-                flashEnd = flashPrice.HasValue ? ParseUtc(flashEndUtc) : (DateTime?)null,
                 durationHours,
                 stock,
                 enabled,
@@ -235,13 +263,6 @@ public class MallController : Controller
     /// <summary>读取可空整数（缺省/null 安全）</summary>
     private static int? NumOrNull(JsonElement x, string prop) =>
         x.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : (int?)null;
-
-    /// <summary>读取可空时间（保持 UTC 原值，展示层转换交给浏览器 JS，服务端不转时区）</summary>
-    private static DateTime? DateOrNull(JsonElement x, string prop) =>
-        x.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String &&
-        DateTime.TryParse(v.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)
-            ? dt
-            : (DateTime?)null;
 
     /// <summary>解析前端提交的 UTC ISO 串（空/非法返回 null）</summary>
     private static DateTime? ParseUtc(string? s) =>
@@ -288,7 +309,7 @@ public class EscrowOrderRowVm
     public DateTime CreatedAt { get; set; }
 }
 
-/// <summary>商城商品行视图模型</summary>
+/// <summary>商城商品行视图模型（v3.0.0：Kind/PointsPrice）</summary>
 public class MallItemRowVm
 {
     public Guid Id { get; set; }
@@ -296,11 +317,8 @@ public class MallItemRowVm
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public string Icon { get; set; } = "";
-    public int Category { get; set; }
-    public int PointPrice { get; set; }
-    public int? FlashPrice { get; set; }
-    public DateTime? FlashStart { get; set; }
-    public DateTime? FlashEnd { get; set; }
+    public int Kind { get; set; }
+    public int PointsPrice { get; set; }
     public int? DurationHours { get; set; }
     public int Stock { get; set; }
     public int SoldCount { get; set; }

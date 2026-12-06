@@ -134,7 +134,7 @@ public class ReviewController : Controller
     }
 
     /// <summary>
-    /// 敏感词词库：分页查询与筛选（增删改由闭源管理界面提供）
+    /// 敏感词词库：分页查询与筛选（增删改能力随管理界面一并提供）
     /// </summary>
     public async Task<IActionResult> SensitiveWords(int? level = null, string? keyword = null, bool? enabled = null, int page = 1, int pageSize = 50)
     {

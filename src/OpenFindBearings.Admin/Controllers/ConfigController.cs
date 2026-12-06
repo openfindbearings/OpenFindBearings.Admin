@@ -38,7 +38,6 @@ public class ConfigController : Controller
         await LoadPointRulesAsync(client, apiBase);
         // 改动说明（v2.12.0 等级玩法）：段位档位表 tab（阈值/段位名/升档礼/启停，实时生效）
         await LoadPointLevelsAsync(client, apiBase);
-        await LoadMerchantTasksAsync(client, apiBase);
         // 改动说明（v2.22.0 菜单收敛）：勋章目录自独立页并入本页最后一个 tab
         await LoadAchievementsAsync(client, apiBase);
         try
@@ -177,35 +176,6 @@ public class ConfigController : Controller
             _logger.LogWarning(ex, "获取段位档位失败");
         }
         ViewBag.PointLevels = new List<PointLevelDto>();
-    }
-
-    /// <summary>
-    /// 拉取商家集体任务定义供"商家任务"tab 渲染（v2.6.0 M3；失败不阻塞其他 tab）
-    /// </summary>
-    private async Task LoadMerchantTasksAsync(HttpClient client, string apiBase)
-    {
-        try
-        {
-            var resp = await client.GetAsync($"{apiBase}/api/admin/points/merchant-tasks");
-            if (resp.IsSuccessStatusCode)
-            {
-                var json = await resp.Content.ReadAsStringAsync();
-                var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
-                {
-                    ViewBag.MerchantTasks = JsonSerializer.Deserialize<List<MerchantTaskDto>>(data.GetRawText(),
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
-                    return;
-                }
-            }
-            _logger.LogWarning("获取商家集体任务返回非成功状态: {StatusCode}", (int)resp.StatusCode);
-        }
-        catch (Exception ex)
-        {
-            // 任务定义拉取失败仅影响商家任务 tab，不阻塞配置管理主功能
-            _logger.LogWarning(ex, "获取商家集体任务失败");
-        }
-        ViewBag.MerchantTasks = new List<MerchantTaskDto>();
     }
 
     /// <summary>

@@ -72,27 +72,6 @@ public class MallController : Controller
             TempData["Error"] = $"商城目录拉取失败: {ex.Message}";
         }
 
-        // v2.4.0：待审挂礼队列（merchant.verify）+ 托管中礼品单（merchant.manage）
-        vm.Gifts = await GetArrayAsync(apiBase, client, "/api/admin/mall/gifts/pending", x => new GiftRowVm
-        {
-            Id = x.GetProperty("id").GetGuid(),
-            Name = x.GetProperty("name").GetString() ?? "",
-            Description = x.GetProperty("description").GetString() ?? "",
-            ImageKey = x.GetProperty("imageKey").GetString() ?? "",
-            Stock = x.GetProperty("stock").GetInt32(),
-            OwnerMerchantName = x.GetProperty("ownerMerchantName").GetString() ?? "",
-            CreatedAt = ParseUtc(x.GetProperty("createdAt").GetString()) ?? DateTime.MinValue
-        });
-        vm.Orders = await GetArrayAsync(apiBase, client, "/api/admin/mall/orders/escrow", x => new EscrowOrderRowVm
-        {
-            Id = x.GetProperty("id").GetGuid(),
-            ItemName = x.GetProperty("itemName").GetString() ?? "",
-            PointsSpent = x.GetProperty("pointsSpent").GetInt32(),
-            ShipStatus = x.GetProperty("shipStatus").GetInt32(),
-            ReceiverName = x.GetProperty("receiverName").GetString() ?? "",
-            ReceiverPhone = x.GetProperty("receiverPhone").GetString() ?? "",
-            CreatedAt = ParseUtc(x.GetProperty("createdAt").GetString()) ?? DateTime.MinValue
-        });
         return View(vm);
     }
 
@@ -152,78 +131,6 @@ public class MallController : Controller
         return RedirectToAction("Index");
     }
 
-    /// <summary>挂礼审核通过并定档（平台统一定价）</summary>
-    [HttpPost]
-    [PanelPermission("merchant.verify")]
-    public async Task<IActionResult> ApproveGift(Guid id, int pointPrice)
-    {
-        var apiBase = ApiUrlResolver.Api(_config);
-        var client = _factory.CreateClient("ApiClient");
-        try
-        {
-            var resp = await client.PostAsJsonAsync($"{apiBase}/api/admin/mall/gifts/{id}/approve", new { pointPrice });
-            TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode
-                ? "已通过并定档"
-                : $"审核失败: {(int)resp.StatusCode}（价格超封顶或状态不符）";
-        }
-        catch (Exception ex)
-        {
-            TempData["Error"] = $"审核失败: {ex.Message}";
-        }
-        return RedirectToAction("Index");
-    }
-
-    /// <summary>挂礼审核驳回（原因商户可见）</summary>
-    [HttpPost]
-    [PanelPermission("merchant.verify")]
-    public async Task<IActionResult> RejectGift(Guid id, string? reason)
-    {
-        var apiBase = ApiUrlResolver.Api(_config);
-        var client = _factory.CreateClient("ApiClient");
-        try
-        {
-            var resp = await client.PostAsJsonAsync($"{apiBase}/api/admin/mall/gifts/{id}/reject", new { reason });
-            TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode
-                ? "已驳回" : $"驳回失败: {(int)resp.StatusCode}";
-        }
-        catch (Exception ex)
-        {
-            TempData["Error"] = $"驳回失败: {ex.Message}";
-        }
-        return RedirectToAction("Index");
-    }
-
-    /// <summary>托管礼品单争议退款（原路退分给买家）</summary>
-    [HttpPost]
-    [PanelPermission("merchant.manage")]
-    public async Task<IActionResult> RefundOrder(Guid id, string? reason)
-    {
-        var apiBase = ApiUrlResolver.Api(_config);
-        var client = _factory.CreateClient("ApiClient");
-        try
-        {
-            var resp = await client.PostAsJsonAsync($"{apiBase}/api/admin/mall/orders/{id}/refund", new { reason });
-            // API 用 Problem/BadRequest 承载业务拒绝原因，透传给管理员
-            if (resp.IsSuccessStatusCode)
-            {
-                TempData["Success"] = "已退款";
-            }
-            else
-            {
-                var body = await resp.Content.ReadAsStringAsync();
-                var msg = body.Contains("\"detail\"")
-                    ? System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("detail").GetString()
-                    : $"退款失败: {(int)resp.StatusCode}";
-                TempData["Error"] = msg;
-            }
-        }
-        catch (Exception ex)
-        {
-            TempData["Error"] = $"退款失败: {ex.Message}";
-        }
-        return RedirectToAction("Index");
-    }
-
     /// <summary>编辑商品（价格/闪购窗口/库存/时长/上下架/文案/排序）</summary>
     [HttpPost]
     [PanelPermission("system.manage")]
@@ -279,37 +186,11 @@ public class MallIndexVm
     public List<MallItemRowVm> Items { get; set; } = new();
 
     /// <summary>待审商家挂礼</summary>
-    public List<GiftRowVm> Gifts { get; set; } = new();
 
     /// <summary>托管中礼品单（争议退款队列）</summary>
-    public List<EscrowOrderRowVm> Orders { get; set; } = new();
 }
 
 /// <summary>待审挂礼行</summary>
-public class GiftRowVm
-{
-    public Guid Id { get; set; }
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string ImageKey { get; set; } = "";
-    public int Stock { get; set; }
-    public string OwnerMerchantName { get; set; } = "";
-    public DateTime CreatedAt { get; set; }
-}
-
-/// <summary>托管中礼品单行</summary>
-public class EscrowOrderRowVm
-{
-    public Guid Id { get; set; }
-    public string ItemName { get; set; } = "";
-    public int PointsSpent { get; set; }
-    public int ShipStatus { get; set; }
-    public string ReceiverName { get; set; } = "";
-    public string ReceiverPhone { get; set; } = "";
-    public DateTime CreatedAt { get; set; }
-}
-
-/// <summary>商城商品行视图模型（v3.0.0：Kind/PointsPrice）</summary>
 public class MallItemRowVm
 {
     public Guid Id { get; set; }

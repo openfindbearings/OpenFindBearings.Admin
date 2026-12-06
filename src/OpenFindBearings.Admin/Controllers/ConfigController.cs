@@ -28,8 +28,7 @@ public class ConfigController : Controller
 
     /// <summary>
     /// 配置列表页，按 Group 分组以 tab 页签展示（v1.28.0：末位 tab 为积分赚分规则，
-    /// 原独立"积分任务"页并入；规则拉取失败不阻塞配置 tab，单独提示；
-    /// v2.6.0 M3 追加"商家任务"tab——集体任务定义管理）
+    /// 原独立"积分任务"页并入；规则拉取失败不阻塞配置 tab，单独提示）
     /// </summary>
     public async Task<IActionResult> Index()
     {

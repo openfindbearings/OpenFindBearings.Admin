@@ -12,7 +12,7 @@ namespace OpenFindBearings.Admin.Controllers;
 /// 商品审核控制器（v2.15.0）：商家上架商品的人工审核出口。
 /// 待审列表服务端渲染（对齐入驻审批/纠错审核页），通过/驳回由浏览器调用
 /// Program.cs 注册的代理端点 /api/proxy/merchant-bearings/... 完成。
-/// 权限 merchant.verify（与挂礼审核、入驻审批同口径）。
+/// 权限 merchant.verify（与入驻审批同口径）。
 /// </summary>
 [Authorize]
 [PanelPermission("merchant.verify")]

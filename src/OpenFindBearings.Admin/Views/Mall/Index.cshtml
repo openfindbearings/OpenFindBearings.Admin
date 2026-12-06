@@ -3,8 +3,7 @@
 @{
     ViewData["Title"] = "商城管理";
     // 改动说明（v2.3.0 商城虚拟权益 / v2.4.0 商家经济）：商城管理页三区——
-    //   平台权益目录（价格/闪购/库存实时生效）、商家挂礼待审（审核定档=平台定价权）、
-    //   托管中礼品单（争议退款队列）。
+    //   平台权益目录（价格/库存/上下架实时生效）、
     // 时区规则：闪购窗口以 UTC 存储，展示与录入的本地化转换全部交给浏览器 JS
     //   （data-utc 输出 ISO 串 → datetime-local 本地值；提交前本地 → UTC 隐藏域），服务端不做时区转换
     // v3.0.0 商品域：类型按 Kind 语义展示（1=实物商品，2=服务权益）
@@ -149,12 +148,12 @@
                             <input type="number" name="stock" id="itStock" class="form-control" min="-1" />
                         </div>
                     </div>
-                    @* 改动说明（v2.10.0 寻货置顶）：置顶卡的对象类型可纠正（商品=商家金定价/需求=积分定价） *@
+@* 改动说明（v2.10.0 寻货置顶）：置顶卡的对象类型可纠正（商品=商品置顶/需求=寻货置顶） *@
                     <div class="row">
                         <div class="col-md-6 mb-2">
                             <label class="form-label">置顶对象（仅置顶卡生效）</label>
                             <select name="targetKind" id="itTargetKind" class="form-select">
-                                <option value="1">商品（商家金定价）</option>
+                                <option value="1">商品置顶</option>
                                 <option value="2">寻货需求（积分定价）</option>
                             </select>
                         </div>
@@ -228,7 +227,7 @@
                         <div class="col-md-4 mb-2">
                             <label class="form-label">置顶对象</label>
                             <select name="targetKind" class="form-select">
-                                <option value="1">商品（商家金定价）</option>
+                                <option value="1">商品置顶</option>
                                 <option value="2">寻货需求（积分定价）</option>
                             </select>
                         </div>
@@ -262,27 +261,9 @@
         });
     });
 
-    // v2.4.0 挂礼驳回：showPrompt 填原因后提交（原因商户可见）
-    document.querySelectorAll('.btn-reject-gift').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            showPrompt({ title: '驳回「' + btn.dataset.name + '」', message: '填写驳回原因（商家可见，可修改后重新申请）', placeholder: '例如：图片不清晰 / 描述含联系方式 / 库存证明不足' }).then(function (reason) {
-                if (reason === null) return;
-                var form = btn.closest('form');
-                form.querySelector('.reject-reason').value = reason || '不符合平台挂礼要求';
-                form.submit();
-            });
         });
     });
 
-    // v2.4.0 托管订单争议退款：二次确认 + 原因
-    document.querySelectorAll('.btn-refund-order').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            showPrompt({ title: '争议退款「' + btn.dataset.name + '」', message: '填写退款原因（买家可见），确认后积分原路退回', placeholder: '例如：商家缺货协商退款 / 未按时发货' }).then(function (reason) {
-                if (reason === null) return;
-                var form = btn.closest('form');
-                form.querySelector('.refund-reason').value = reason || '平台争议处理退款';
-                form.submit();
-            });
         });
     });
 </script>

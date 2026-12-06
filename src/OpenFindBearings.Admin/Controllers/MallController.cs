@@ -27,7 +27,7 @@ public class MallController : Controller
         _logger = logger;
     }
 
-    /// <summary>商城管理页（v2.4.0 三区：平台权益目录 / 商家挂礼待审 / 托管中礼品单）</summary>
+    /// <summary>商城管理页：平台权益目录（价格/库存/上下架实时生效）</summary>
     public async Task<IActionResult> Index()
     {
         var vm = new MallIndexVm();
@@ -185,12 +185,10 @@ public class MallIndexVm
     /// <summary>平台权益目录行</summary>
     public List<MallItemRowVm> Items { get; set; } = new();
 
-    /// <summary>待审商家挂礼</summary>
 
-    /// <summary>托管中礼品单（争议退款队列）</summary>
+
 }
 
-/// <summary>待审挂礼行</summary>
 public class MallItemRowVm
 {
     public Guid Id { get; set; }

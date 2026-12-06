@@ -106,9 +106,6 @@ Admin 通过 HTTP API 调用 **2 个后端服务**（API、Identity），并作�
 | POST | `/api/admin/achievements/{id}/image` | 上传勋章图（multipart） |
 | GET | `/api/admin/mall/items` | 积分商城商品列表 |
 | PUT | `/api/admin/mall/items/{id}` | 编辑商城商品 |
-| GET | `/api/admin/mall/gifts/pending` | 商家挂礼待审 |
-| POST | `/api/admin/mall/gifts/{id}/approve` | 挂礼通过 |
-| POST | `/api/admin/mall/gifts/{id}/reject` | 挂礼驳回 |
 | GET | `/api/admin/mall/orders/escrow` | 托管中兑换单 |
 | POST | `/api/admin/mall/orders/{id}/refund` | 兑换单退款 |
 

@@ -197,6 +197,11 @@
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-primary btn-adjust" data-id="@item.Id" data-name="@item.Name" title="调整牌级"><i class="fas fa-sliders"></i><span class="d-none d-sm-inline">调级</span></button>
                                 }
+                                @* v1.0.0 成员管理：平台兜底通道（商户无在职管理员等异常时指定成员） *@
+                                @if (PanelPerms.Has(User, "merchant.verify"))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary btn-members" data-id="@item.Id" data-name="@item.Name" title="成员管理"><i class="fas fa-users"></i><span class="d-none d-sm-inline">成员</span></button>
+                                }
                                 @if (Model.IncludeDeleted)
                                 {
                                     @if (PanelPerms.Has(User, "data.restore"))
@@ -449,6 +454,44 @@
     </div>
 </div>
 
+@* v1.0.0 成员管理弹窗：成员列表 + 平台指定成员（兜底） *@
+<div class="modal fade" id="membersModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">成员管理 - <span id="membersMerchantName"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>用户</th><th>手机号</th><th>角色</th><th>状态</th><th>加入时间</th></tr></thead>
+                        <tbody id="membersBody"></tbody>
+                    </table>
+                </div>
+                <hr />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">用户 ID</label>
+                        <input type="text" class="form-control form-control-sm" id="memberUserId" placeholder="粘贴平台用户 ID（UUID）">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">角色</label>
+                        <select class="form-select form-select-sm" id="memberRole">
+                            <option value="MerchantAdmin">商户管理员</option>
+                            <option value="MerchantStaff">员工</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" class="btn btn-sm btn-primary w-100" id="memberAssignBtn">指定成员</button>
+                    </div>
+                </div>
+                <div class="alert alert-light small mt-2 mb-0">平台兜底通道：商户无在职管理员等异常时，用用户 ID 指定其成为成员（已存在则恢复或改角色）。</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
 // 改动说明（v2.21.0 牌级整合）：调级弹窗逻辑随页面迁移；提交仍走 MerchantGrade/Adjust（权限 merchant.grade.manage）
@@ -625,5 +668,80 @@ function loadOnSalePage(merchantId, page) {
     var btn = document.querySelector('.btn-on-sale[data-id="' + mid + '"]');
     if (btn) btn.click();
 })();
+
+// v1.0.0 成员管理：拉取成员列表与平台指定成员（权限 merchant.verify，经 Data 控制器透传）
+let membersMerchantId = null
+
+/** 成员状态/角色枚举转中文（API 可能返回枚举名或数值） */
+function memberRoleText(role) {
+    if (role === 'MerchantAdmin' || role === 0) return '商户管理员'
+    if (role === 'MerchantStaff' || role === 1) return '员工'
+    return role == null ? '-' : String(role)
+}
+function memberStatusText(status) {
+    if (status === 'Active' || status === 0) return '在职'
+    if (status === 'Removed' || status === 1) return '已移除'
+    if (status === 'Suspended' || status === 2) return '已暂停'
+    return status == null ? '-' : String(status)
+}
+
+/** 打开成员弹窗并加载列表 */
+function openMembersModal(id, name) {
+    membersMerchantId = id
+    $('#membersMerchantName').text(name || '')
+    $('#memberUserId').val('')
+    $('#membersBody').html('<tr><td colspan="5" class="text-muted text-center">加载中...</td></tr>')
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('membersModal')).show()
+    loadMembers()
+}
+
+/** 拉取并渲染成员列表 */
+function loadMembers() {
+    fetch('/Data/GetMerchantMembers?id=' + encodeURIComponent(membersMerchantId))
+        .then(function (r) { return r.json() })
+        .then(function (res) {
+            var rows = (res && res.data) || []
+            if (!rows.length) {
+                $('#membersBody').html('<tr><td colspan="5" class="text-muted text-center">暂无成员</td></tr>')
+                return
+            }
+            $('#membersBody').html(rows.map(function (m) {
+                return '<tr><td>' + (m.nickname || m.userId) + '</td><td>' + (m.mobile || '-') + '</td><td>'
+                    + memberRoleText(m.role) + '</td><td>' + memberStatusText(m.status) + '</td><td class="small text-muted">'
+                    + (m.joinedAt ? String(m.joinedAt).replace('T', ' ').slice(0, 16) : '-') + '</td></tr>'
+            }).join(''))
+        })
+        .catch(function () {
+            $('#membersBody').html('<tr><td colspan="5" class="text-danger text-center">加载失败</td></tr>')
+        })
+}
+
+$(document).on('click', '.btn-members', function () {
+    openMembersModal($(this).data('id'), $(this).data('name'))
+})
+
+$(document).on('click', '#memberAssignBtn', function () {
+    var userId = ($('#memberUserId').val() || '').trim()
+    if (!/^[0-9a-fA-F-]{36}$/.test(userId)) {
+        alert('请填写合法的用户 ID（36 位 UUID）')
+        return
+    }
+    var role = $('#memberRole').val()
+    var btn = $(this).prop('disabled', true).text('提交中...')
+    fetch('/Data/AssignMerchantMember?id=' + encodeURIComponent(membersMerchantId)
+        + '&userId=' + encodeURIComponent(userId) + '&role=' + encodeURIComponent(role), { method: 'POST' })
+        .then(function (r) { return r.json() })
+        .then(function (res) {
+            if (res && (res.success === false || (res.errors && res.errors.length))) {
+                alert(res.message || '操作失败')
+                return
+            }
+            $('#memberUserId').val('')
+            loadMembers()
+        })
+        .catch(function () { alert('操作失败，请稍后重试') })
+        .finally(function () { btn.prop('disabled', false).text('指定成员') })
+})
+
 </script>
 }

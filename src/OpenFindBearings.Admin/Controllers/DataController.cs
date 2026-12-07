@@ -789,6 +789,62 @@ public class DataController : Controller
         return RedirectToAction("Merchants");
     }
 
+    /// <summary>
+    /// 商户成员列表（v1.0.0 成员管理页）：透传 API /api/admin/merchants/{id}/members
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GetMerchantMembers(Guid id)
+    {
+        var client = _factory.CreateClient("ApiClient");
+        try
+        {
+            var resp = await client.GetAsync($"{ApiBase()}/api/admin/merchants/{id}/members");
+            var json = await resp.Content.ReadAsStringAsync();
+            if (resp.IsSuccessStatusCode)
+                return Content(json, "application/json");
+
+            _logger.LogWarning("获取商户成员失败: {Id}, {StatusCode}", id, resp.StatusCode);
+            return Json(new { success = false, message = "获取失败" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "获取商户成员异常: {Id}", id);
+            return Json(new { success = false, message = "服务异常" });
+        }
+    }
+
+    /// <summary>
+    /// 平台指定商户成员（v1.0.0 兜底通道）：透传 API POST /api/admin/merchants/{id}/members
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AssignMerchantMember(Guid id, Guid userId, string? role)
+    {
+        var client = _factory.CreateClient("ApiClient");
+        try
+        {
+            var payload = JsonContent.Create(new { userId, role });
+            var resp = await client.PostAsync($"{ApiBase()}/api/admin/merchants/{id}/members", payload);
+            var json = await resp.Content.ReadAsStringAsync();
+            if (resp.IsSuccessStatusCode)
+                return Content(json, "application/json");
+
+            string message = "操作失败";
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("message", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String)
+                    message = m.GetString() ?? message;
+            }
+            catch { }
+            return Json(new { success = false, message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "指定商户成员异常: {Id}", id);
+            return Json(new { success = false, message = "服务异常" });
+        }
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetMerchantBearings(Guid id, bool onlyOnSale = true, int page = 1, int pageSize = 20, string? sortBy = null, string? sortOrder = null)
     {

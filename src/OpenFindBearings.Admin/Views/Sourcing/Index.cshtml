@@ -175,7 +175,7 @@
     });
 
     async function takeDown(id, partNumber) {
-        const reason = await showPrompt({ title: `下架寻货「${partNumber}」`, placeholder: '下架原因（将通知发布人）', confirmText: '确认下架' });
+        const reason = await showPrompt({ title: `下架寻货「${partNumber}」`, message: '下架原因（将通知发布人，必填）', okText: '确认下架', required: true });
         if (reason === null || reason === undefined) return;
         $.post('@Url.Action("TakeDown")', { id, reason: reason || '' }, function (r) {
             showToast(r.message || (r.success ? '已下架' : '操作失败'), r.success ? 'success' : 'danger');

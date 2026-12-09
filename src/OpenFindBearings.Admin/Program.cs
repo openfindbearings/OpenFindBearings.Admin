@@ -188,6 +188,20 @@ builder.Services.AddHttpClient("IdentityClient", c =>
 builder.Services.AddScoped<ServiceHealthService>();
 builder.Services.AddSingleton<PriceConfigService>();
 
+// 改动说明（品牌动态化 2026-12-09）：站点名/描述改为跟随后台"系统配置-站点信息"——
+//   匿名拉取 API /api/mobile/config，由后台服务每 5 分钟刷新缓存，侧栏/页脚/标题统一读取
+builder.Services.AddHttpClient("BrandingClient", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+#if DEBUG
+    ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+#endif
+});
+builder.Services.AddSingleton<SiteBrandingHolder>();
+builder.Services.AddHostedService<SiteBrandingRefreshService>();
+
 // 改动说明（v2.18.0 通用扩展点）：反射发现扩展模块（开源无实现 = 空列表），
 //   注册为单例供健康检查与侧栏菜单读取；扩展方在同项目新增 IAdminModule 实现即被接入
 var adminModules = AdminModuleLoader.Discover(builder.Configuration);

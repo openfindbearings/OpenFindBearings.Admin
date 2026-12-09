@@ -221,13 +221,25 @@
             e.preventDefault();
             var id = $(this).data('id');
             var status = $('.btn-status-select[data-id="' + id + '"]').val();
-            $.post('@Url.Action("UpdateStatus")', { id: id, status: status })
+            // 改动说明（2026-12-09 关闭原因）：关闭反馈先弹原因输入（用户可见），其余状态直接流转
+            if (status === 'Closed') {
+                showPrompt({ title: '关闭反馈', message: '请填写关闭原因（将通过站内信告知提交人）', okText: '确认关闭', required: true }).then(function (reason) {
+                    if (!reason) return;
+                    doUpdateStatus(id, status, reason);
+                });
+            } else {
+                doUpdateStatus(id, status, '');
+            }
+        });
+
+        function doUpdateStatus(id, status, reason) {
+            $.post('@Url.Action("UpdateStatus")', { id: id, status: status, reason: reason })
                 .done(function (r) {
                     if (r.success) { showToast('success', r.message); setTimeout(function () { location.reload(); }, 600); }
                     else { showToast('error', r.message); }
                 })
                 .fail(function () { showToast('error', '请求失败'); });
-        });
+        }
     });
 </script>
 }

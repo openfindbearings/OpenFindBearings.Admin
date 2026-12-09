@@ -112,16 +112,19 @@ public class FeedbackController : Controller
     /// </summary>
     [HttpPost]
     [PanelPermission("feedback.edit")]
-    public async Task<IActionResult> UpdateStatus(Guid id, string? status)
+    public async Task<IActionResult> UpdateStatus(Guid id, string? status, string? reason)
     {
         if (string.IsNullOrWhiteSpace(status))
             return Json(new { success = false, message = "处理状态不正确" });
+        // 改动说明（2026-12-09 关闭原因）：关闭反馈需填写关闭原因（用户可见），后端兜底
+        if (string.Equals(status, "Closed", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(reason))
+            return Json(new { success = false, message = "关闭反馈需填写关闭原因" });
 
         var client = _factory.CreateClient("ApiClient");
         try
         {
             var resp = await client.PostAsync($"{ApiBase()}/api/admin/feedbacks/{id}/status",
-                new StringContent(JsonSerializer.Serialize(new { status }), System.Text.Encoding.UTF8, "application/json"));
+                new StringContent(JsonSerializer.Serialize(new { status, reason }), System.Text.Encoding.UTF8, "application/json"));
             var json = await resp.Content.ReadAsStringAsync();
             if (resp.IsSuccessStatusCode)
             {

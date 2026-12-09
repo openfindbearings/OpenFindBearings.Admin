@@ -50,6 +50,9 @@
                         <th class="d-none d-lg-table-cell">类型</th>
                         <th class="d-none d-md-table-cell">尺寸（内×外×宽）</th>
                         <th>价格描述</th>
+                        <th class="d-none d-xl-table-cell">库存</th>
+                        <th class="d-none d-xl-table-cell">起订量</th>
+                        <th class="d-none d-xl-table-cell">提交人</th>
                         <th class="d-none d-md-table-cell">提交时间</th>
                         <th style="width:170px">操作</th>
                     </tr>
@@ -61,7 +64,13 @@
                         {
                             <tr data-id="@item.Id">
                                 <td>@(item.Merchant?.Name ?? "-")</td>
-                                <td>@(item.Bearing?.PartNumber ?? "-")</td>
+                                <td>
+                                    @(item.Bearing?.PartNumber ?? "-")
+                                    @if (!string.IsNullOrWhiteSpace(item.Remarks))
+                                    {
+                                        <div class="text-muted small" title="@item.Remarks">备注：@(item.Remarks!.Length > 16 ? item.Remarks.Substring(0, 16) + "…" : item.Remarks)</div>
+                                    }
+                                </td>
                                 <td class="d-none d-md-table-cell">@(item.Bearing?.OldNumber ?? "-")</td>
                                 <td>@(item.Bearing?.BrandName ?? "-")</td>
                                 @* 改动说明（v1.49.3）：审核必须能看到商家自己拍的图，否则只能凭型号码盲审 *@
@@ -83,6 +92,9 @@
                                 <td class="d-none d-lg-table-cell">@(item.Bearing?.BearingTypeName ?? "-")</td>
                                 <td class="d-none d-md-table-cell">@Dim(item.Bearing)</td>
                                 <td>@(string.IsNullOrWhiteSpace(item.PriceDescription) ? "-" : item.PriceDescription)</td>
+                                <td class="d-none d-xl-table-cell">@(string.IsNullOrWhiteSpace(item.StockDescription) ? "-" : item.StockDescription)</td>
+                                <td class="d-none d-xl-table-cell">@(string.IsNullOrWhiteSpace(item.MinOrderDescription) ? "-" : item.MinOrderDescription)</td>
+                                <td class="d-none d-xl-table-cell">@(string.IsNullOrWhiteSpace(item.SubmitterName) ? "-" : item.SubmitterName)</td>
                                 <td class="d-none d-md-table-cell text-muted small" data-utc="@Iso(item.CreatedAt)">@Iso(item.CreatedAt)</td>
                                 <td>
                                     <button class="btn btn-sm btn-success btn-approve" data-id="@item.Id" title="审核通过"><i class="fas fa-check"></i><span class="d-none d-sm-inline">通过</span></button>
@@ -93,7 +105,7 @@
                     }
                     else
                     {
-                        <tr><td colspan="10" class="text-center py-5 text-muted"><i class="fas fa-check-circle fa-2x mb-2"></i><br />暂无待审核商品</td></tr>
+                        <tr><td colspan="13" class="text-center py-5 text-muted"><i class="fas fa-check-circle fa-2x mb-2"></i><br />暂无待审核商品</td></tr>
                     }
                 </tbody>
             </table>

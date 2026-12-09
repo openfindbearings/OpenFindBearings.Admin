@@ -1,8 +1,14 @@
-﻿# Admin 统一管理平台总体设计 v1.7.4
+﻿# Admin 统一管理平台总体设计 v1.7.5
 
-版本：v1.7.4
-日期：2026-10-29
-上一版：v1.7.3
+版本：v1.7.5
+日期：2026-12-09
+上一版：v1.7.4
+
+## 变更（v1.7.5）
+
+- **品牌动态化**：新增 `Services/SiteBranding.cs`（`SiteBrandingHolder` 单例 + `SiteBrandingRefreshService` 后台刷新），启动后每 5 分钟匿名拉取 API `GET /api/mobile/config` 的 `siteName`/`siteDescription` 写入内存快照；`_Layout.cshtml` 注入 `SiteBrandingHolder`，侧栏顶部、页脚、浏览器标题统一读该快照，取不到时回落 `Config["SiteName"]`/`SiteDescription` 与默认值，使品牌口径跟随「系统配置 - 站点信息」，无需重启。
+- **改密链接 realm 配置化**：`_Layout` 的改密链接 `realm` 改为读 `Identity:Realm`（默认 `bearingbang`），消除硬编码 `openfindbearings` 导致租户不匹配；返回地址由 `Identity:CallbackUrl` 派生。
+- **菜单高亮唯一匹配**：`wwwroot/js/site.js` 由 `startsWith` 宽匹配改为「最长前缀匹配 + 只激活最具体一项」，修复 `/Sync`（Index）同时点亮 `/Sync/ImportInventory`、`/Sync/Crawler` 等子页的问题；路径边界加 `/` 防 `/sync` 误配 `/sync-other`。
 
 ## 概述
 

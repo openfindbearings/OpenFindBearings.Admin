@@ -221,10 +221,14 @@
                                 {
                                     @* v1.24.1 解除归属可用性判定（与 API DetachMerchant 守卫严格同口径）：
                                        仅生效 + 认领（Claim）或提名已有（None+Manual）商户可解除；
-                                       自建/提名新建应走删除，公海未认领无归属可解 *@
+                                       自建/提名新建应走删除，公海未认领无归属可解
+                                       改动说明（2026-12-09 按钮级全量测试 G26）：API 侧下发的 ApplicationMode 与 DataSource
+                                       已经过 ToLowerInvariant 转小写（"claim"/"none"/"manual"），原判定按首字母大写字面量
+                                       精确比较，导致 canDetach 恒为 false、「解除归属」按钮对所有商户永久禁用；现改为大小写不敏感比较 *@
                                     var canDetach = string.Equals(item.Status, "Active", StringComparison.OrdinalIgnoreCase)
-                                        && (item.ApplicationMode == "Claim"
-                                            || (item.ApplicationMode == "None" && item.DataSource == "Manual"));
+                                        && (string.Equals(item.ApplicationMode, "Claim", StringComparison.OrdinalIgnoreCase)
+                                            || (string.Equals(item.ApplicationMode, "None", StringComparison.OrdinalIgnoreCase)
+                                                && string.Equals(item.DataSource, "Manual", StringComparison.OrdinalIgnoreCase)));
                                     @if (canDetach)
                                     {
                                         @if (PanelPerms.Has(User, "merchant.detach"))

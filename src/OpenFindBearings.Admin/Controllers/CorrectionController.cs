@@ -66,15 +66,16 @@ public class CorrectionController : Controller
     /// </summary>
     [PanelPermission("correction.review")]
     [HttpPost]
-    public async Task<IActionResult> Approve(Guid id)
+    public async Task<IActionResult> Approve(Guid id, string? comment = null)
     {
         var client = _factory.CreateClient("ApiClient");
         try
         {
-            // 改动说明：API 该端点以复杂类型绑定请求体（非空值类型参数视为必填），
-            // 空 body 会被框架判为 415/400；改发空 JSON 对象，交由 API 用路由 id 与登录态补全字段
+            // 改动说明（2026-12-09 采纳备注）：采纳纠错可选填备注，随站内信发给提交人；
+            // API 端点以复杂类型绑定 body，必须发非空 JSON 对象，空备注则 comment 为 null
+            var body = System.Text.Json.JsonSerializer.Serialize(new { comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim() });
             var resp = await client.PostAsync($"{ApiBase()}/api/admin/corrections/{id}/approve",
-                new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+                new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
             var json = await resp.Content.ReadAsStringAsync();
             if (resp.IsSuccessStatusCode)
             {

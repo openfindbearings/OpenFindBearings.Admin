@@ -75,31 +75,40 @@ document.addEventListener('DOMContentLoaded', function () {
     // Highlight active nav
     var path = location.pathname.toLowerCase();
     var search = location.search.toLowerCase();
+    // 改动说明（2026-12-09）：改为「最长前缀匹配 + 唯一激活」。原 startsWith 逻辑会让
+    // /Sync（ETL 同步，Index）吞掉 /Sync/ImportInventory、/Sync/Crawler 等子页，多个菜单同时高亮。
+    // 现在收集所有命中项，只激活 href 最具体（最长）的那一个；同长度才同时激活。
+    var candidates = [];
     document.querySelectorAll('.sidebar-nav .nav-link[data-page]').forEach(function (a) {
         var href = a.getAttribute('href');
-        if (href) {
-            var parts = href.toLowerCase().split('?');
-            var hPath = parts[0];
-            var hQuery = parts.length > 1 ? '?' + parts[1] : '';
-            var match = false;
-            if (hQuery) {
-                // 带查询参数的子项（映射/审计日志等），精确匹配 path+query
-                match = (path + search === hPath + hQuery);
-            } else {
-                // 无查询参数的菜单项，沿用 startsWith 逻辑
-                match = (path === hPath || (hPath !== '/' && path.startsWith(hPath)));
-            }
-            if (match) {
-                a.classList.add('active');
-                var subMenu = a.closest('.sub-menu');
-                if (subMenu) {
-                    subMenu.classList.add('show');
-                    var parent = subMenu.closest('.has-sub');
-                    if (parent) parent.classList.add('open');
-                }
-            }
+        if (!href) return;
+        var parts = href.toLowerCase().split('?');
+        var hPath = parts[0];
+        var hQuery = parts.length > 1 ? '?' + parts[1] : '';
+        var match = false;
+        if (hQuery) {
+            // 带查询参数的子项（映射/审计日志等），精确匹配 path+query
+            match = (path + search === hPath + hQuery);
+        } else {
+            // 精确匹配，或当前路径落在该菜单的子路径下（加 '/' 边界，避免 /sync 误配 /sync-other）
+            match = (path === hPath) || (hPath !== '/' && path.indexOf(hPath + '/') === 0);
         }
+        if (match) candidates.push({ a: a, len: hPath.length + hQuery.length });
     });
+    if (candidates.length) {
+        candidates.sort(function (x, y) { return y.len - x.len; });
+        var top = candidates[0].len;
+        candidates.forEach(function (c) {
+            if (c.len !== top) return;
+            c.a.classList.add('active');
+            var subMenu = c.a.closest('.sub-menu');
+            if (subMenu) {
+                subMenu.classList.add('show');
+                var parent = subMenu.closest('.has-sub');
+                if (parent) parent.classList.add('open');
+            }
+        });
+    }
 
     // Service status
     var statusEl = document.getElementById('serviceStatus');

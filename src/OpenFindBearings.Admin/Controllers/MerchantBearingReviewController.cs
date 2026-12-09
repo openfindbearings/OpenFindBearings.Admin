@@ -53,7 +53,30 @@ public class MerchantBearingReviewController : Controller
             {
                 var json = await resp.Content.ReadAsStringAsync();
                 var apiResp = JsonSerializer.Deserialize<ApiResponse<PagedData<PendingMerchantBearingRowDto>>>(json, JsonOpts);
-                ViewBag.Items = apiResp?.Data?.Items ?? [];
+                var items = apiResp?.Data?.Items ?? [];
+                // 改动说明（2026-12-09 商品审核主数据比对）：按型号查库中已存在的轴承条数，
+                // 供管理员判断该上架是否与主数据重复；单行查询失败不影响列表
+                foreach (var row in items)
+                {
+                    var partNumber = row.Bearing?.PartNumber;
+                    if (string.IsNullOrWhiteSpace(partNumber)) continue;
+                    try
+                    {
+                        var lookupUrl = $"{ApiBase()}/api/bearings/search?PartNumber={Uri.EscapeDataString(partNumber)}&PageSize=1";
+                        var lr = await client.GetAsync(lookupUrl);
+                        if (lr.IsSuccessStatusCode)
+                        {
+                            var lj = await lr.Content.ReadAsStringAsync();
+                            var lrData = JsonSerializer.Deserialize<ApiResponse<PagedData<JsonElement>>>(lj, JsonOpts);
+                            row.MatchCount = lrData?.Data?.TotalCount ?? 0;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "主数据比对查询失败: {PartNumber}", partNumber);
+                    }
+                }
+                ViewBag.Items = items;
                 ViewBag.TotalCount = apiResp?.Data?.TotalCount ?? 0;
             }
         }
@@ -106,6 +129,12 @@ public class PendingMerchantBearingRowDto
 
     /// <summary>提交人（商家员工）</summary>
     [JsonPropertyName("submitterName")] public string? SubmitterName { get; set; }
+
+    /// <summary>
+    /// 主数据比对：库中同型号轴承条数（按型号精确匹配，供审核判断是否重复上架）；
+    /// 非 API 字段，由控制器查询后填充
+    /// </summary>
+    public int MatchCount { get; set; }
 }
 
 /// <summary>待审核商品所属商家精简信息</summary>

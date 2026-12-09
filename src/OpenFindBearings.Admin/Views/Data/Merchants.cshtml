@@ -11,6 +11,8 @@
 @using OpenFindBearings.Admin.Models.DTOs
 @{
     ViewData["Title"] = "商家列表";
+    // 修改说明（操作后保留页签/筛选）：POST 表单回传当前列表地址，控制器据此回到原页签与页码
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
     // 改动说明（v2.21.0 页签默认已认证）：verifiedOnly 三值 true/false/all，缺省一律按已认证
     var vo = string.IsNullOrWhiteSpace(Model.VerifiedOnly) ? "true" : Model.VerifiedOnly;
     var appealId = Model.AppealMerchantId;
@@ -207,12 +209,14 @@
                                     @if (PanelPerms.Has(User, "data.restore"))
                                     {
                                     <form method="post" asp-action="RestoreMerchant" asp-route-id="@item.Id" class="d-inline" data-confirm="确定要恢复该商家吗？">
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
                                         <button class="btn btn-sm btn-outline-success" title="恢复"><i class="fas fa-rotate-left"></i><span class="d-none d-sm-inline">恢复</span></button>
                                     </form>
                                     }
                                     @if (PanelPerms.Has(User, "data.harddelete"))
                                     {
                                     <form method="post" asp-action="HardDeleteMerchant" asp-route-id="@item.Id" class="d-inline" data-confirm="此操作不可恢复，确定要彻底删除该商家吗？" data-confirm-danger>
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
                                         <button class="btn btn-sm btn-outline-danger" title="彻底删除"><i class="fas fa-fire"></i><span class="d-none d-sm-inline">彻底删除</span></button>
                                     </form>
                                     }
@@ -234,6 +238,7 @@
                                         @if (PanelPerms.Has(User, "merchant.detach"))
                                         {
                                         <form method="post" asp-action="DetachMerchant" asp-route-id="@item.Id" class="d-inline" data-confirm="确定解除该商户归属？商品/证照/成员将清空，商户退回公开信息池（仅认领商户可解除，自建商户请用删除）。" data-confirm-danger>
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
                                             <button class="btn btn-sm btn-outline-warning" title="解除归属"><i class="fas fa-link-slash"></i><span class="d-none d-sm-inline">解除归属</span></button>
                                         </form>
                                         }
@@ -246,6 +251,7 @@
                                     @if (PanelPerms.Has(User, "merchant.manage"))
                                     {
                                     <form method="post" asp-action="DeleteMerchant" asp-route-id="@item.Id" class="d-inline" data-confirm="确定要删除该商家吗？" data-confirm-danger>
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
                                         <button class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i><span class="d-none d-sm-inline">删除</span></button>
                                     </form>
                                     }
@@ -312,6 +318,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="post" asp-action="CreateMerchant">
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <div class="modal-header">
                     <h6 class="modal-title">新建商家</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -360,6 +367,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="post" asp-action="EditMerchant">
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <div class="modal-header">
                     <h6 class="modal-title">编辑商家</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

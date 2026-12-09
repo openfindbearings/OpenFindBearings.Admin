@@ -217,18 +217,24 @@
                     <a href="#" class="nav-link toggle-sub" data-target="sub-config">
                         <i class="fas fa-cog"></i><span>系统配置</span><i class="fas fa-chevron-right arrow"></i>
                     </a>
+                    @* 改动说明（2026-12-09 配置分组）：11 项配置按语义分四组，用 sub-header 标题分段，
+                       与信息管理一致形成"分组 + 条目"结构，避免长列表平铺难找 *@
                     <ul class="sub-menu" id="sub-config">
+                        <li class="sub-header">站点与展示</li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Site" class="nav-link" data-page="config"><i class="fas fa-globe"></i><span>站点信息</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Price" class="nav-link" data-page="config"><i class="fas fa-tag"></i><span>价格显示</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Mobile" class="nav-link" data-page="config"><i class="fas fa-mobile-alt"></i><span>移动配置</span></a></li>
+                        <li class="sub-header">业务规则</li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Sourcing" class="nav-link" data-page="config"><i class="fas fa-search"></i><span>寻货规则</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Merchant" class="nav-link" data-page="config"><i class="fas fa-store"></i><span>商家等级</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Review" class="nav-link" data-page="config"><i class="fas fa-star"></i><span>评价配置</span></a></li>
-                        <li><a asp-controller="Config" asp-action="Index" asp-route-tab="System" class="nav-link" data-page="config"><i class="fas fa-sliders-h"></i><span>系统运行</span></a></li>
-                        <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Admin" class="nav-link" data-page="config"><i class="fas fa-user-shield"></i><span>后台账号</span></a></li>
+                        <li class="sub-header">用户与激励</li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="points" class="nav-link" data-page="config"><i class="fas fa-list-ol"></i><span>积分任务</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="levels" class="nav-link" data-page="config"><i class="fas fa-medal"></i><span>等级段位</span></a></li>
                         <li><a asp-controller="Config" asp-action="Index" asp-route-tab="achievements" class="nav-link" data-page="config"><i class="fas fa-trophy"></i><span>勋章管理</span></a></li>
+                        <li class="sub-header">系统与账号</li>
+                        <li><a asp-controller="Config" asp-action="Index" asp-route-tab="System" class="nav-link" data-page="config"><i class="fas fa-sliders-h"></i><span>系统运行</span></a></li>
+                        <li><a asp-controller="Config" asp-action="Index" asp-route-tab="Admin" class="nav-link" data-page="config"><i class="fas fa-user-shield"></i><span>后台账号</span></a></li>
                     </ul>
                 </li>
                 }

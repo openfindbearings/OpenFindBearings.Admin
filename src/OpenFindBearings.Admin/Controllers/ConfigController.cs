@@ -196,7 +196,11 @@ public class ConfigController : Controller
         var client = _factory.CreateClient("ApiClient");
         try
         {
-            var resp = await client.PutAsJsonAsync($"{apiBase}/api/admin/config/{key}", new { value });
+            // 改动说明（2026-12-09 全量测试 G32）：清空配置值时 MVC 模型绑定给到的 value 是 null，
+            //   原样下发会让 API 收到 {"value":null}，穿透到 SystemConfig.Value（NOT NULL 列）写库失败，
+            //   表现为"更新失败: BadRequest"且旧值残留——备案号、客服电话这类允许留空的展示配置永远清不掉。
+            //   空值统一归一为空串，语义即"清空"
+            var resp = await client.PutAsJsonAsync($"{apiBase}/api/admin/config/{key}", new { value = value ?? string.Empty });
             if (resp.IsSuccessStatusCode)
             {
                 // 价格配置变更后失效本地缓存，使新值 5 分钟内生效（不必等 TTL）

@@ -178,9 +178,11 @@
             var msg = isGrade
                 ? '该条为商家牌级申诉：采纳只记录处理结果并通知提交人，不会自动调整牌级；如需改级请使用「去调级」。确认采纳？'
                 : '采纳后将自动更新该条信息并通知提交人，确认？';
-            showConfirm({ title: '采纳纠错', message: msg }).then(function (ok) {
-                if (!ok) return;
-                $.post('@Url.Action("Approve")', { id: id })
+            // 改动说明（2026-12-09 采纳备注）：采纳改为「可选备注输入」——备注随站内信发给提交人；
+            //   取消(null) 不操作，确认空备注('') 视为无备注采纳
+            showPrompt({ title: '采纳纠错', message: msg + '（可选填写采纳备注，将随站内信发给提交人）', okText: '确认采纳', required: false }).then(function (comment) {
+                if (comment === null) return;
+                $.post('@Url.Action("Approve")', { id: id, comment: comment || '' })
                     .done(function (r) {
                         if (r.success) { showToast('success', r.message); setTimeout(function () { location.reload(); }, 800); }
                         else { showToast(r.conflict ? 'warning' : 'error', r.message); if (r.conflict) setTimeout(function () { location.reload(); }, 1200); }

@@ -8,14 +8,17 @@
     var pointLevels = ViewBag.PointLevels as List<OpenFindBearings.Admin.Models.DTOs.PointLevelDto> ?? new();
 
     // 分组名映射为中文（v1.59.30 分组重划分：原 Business 组按业务域拆为 Sourcing/Merchant/Points/System）
+    // 改动说明（2026-12-09 四字命名）：组名统一四字——移动端→移动配置、寻货→寻货规则、
+    //   积分与段位→积分段位；新增 Review 组中文名（否则显示英文 "Review"）
     var groupNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["Site"] = "站点信息",
         ["Price"] = "价格显示",
-        ["Mobile"] = "移动端",
-        ["Sourcing"] = "寻货",
+        ["Mobile"] = "移动配置",
+        ["Sourcing"] = "寻货规则",
         ["Merchant"] = "商家等级",
-        ["Points"] = "积分与段位",
+        ["Review"] = "评价配置",
+        ["Points"] = "积分段位",
         ["System"] = "系统运行",
         ["Admin"] = "后台账号"
     };
@@ -34,13 +37,13 @@
     };
 
     // tab 展示次序：平台 → 业务 → 系统 → 后台账号（未知组按字母序垫底）
-    var tabOrder = new[] { "Site", "Price", "Mobile", "Sourcing", "Merchant", "Points", "System", "Admin" };
+    var tabOrder = new[] { "Site", "Price", "Mobile", "Sourcing", "Merchant", "Review", "Points", "System", "Admin" };
 
     // 左侧导航分组（v1.59.30）：8 个配置组 + 4 个玩法页纵向按域归类，不再横排成一大条
     var navSections = new (string Title, string[] Groups)[]
     {
         ("基础配置", new[] { "Site", "Price", "Mobile" }),
-        ("业务规则", new[] { "Sourcing", "Merchant", "Points" }),
+        ("业务规则", new[] { "Sourcing", "Merchant", "Review", "Points" }),
         ("系统", new[] { "System", "Admin" })
     };
     var knownGroupKeys = navSections.SelectMany(s => s.Groups).ToArray();
@@ -80,84 +83,7 @@
 @* 改动说明（v1.59.30 配置分组重划分）：顶部横排页签改为左侧纵向分组导航。
    8 个配置组 + 4 个玩法页共 12 项，横排要折行并横向滚动；纵向按"基础配置/业务规则/系统/玩法"归类，
    每项右侧标出该组配置条数。URL ?tab=xxx 仍记忆当前项（保存回跳后不丢位置） *@
-<div class="config-shell">
-    <aside class="config-nav">
-        @foreach (var navSection in navSections)
-        {
-            var sectionGroups = orderedGroups
-                .Where(g => navSection.Groups.Contains(g.Key, StringComparer.OrdinalIgnoreCase))
-                .ToList();
-            if (sectionGroups.Count == 0) { continue; }
-            <div class="config-nav-title">@navSection.Title</div>
-            <ul class="nav flex-column" role="tablist">
-                @foreach (var group in sectionGroups)
-                {
-                    var gk = group.Key;
-                    var dn = groupNames.TryGetValue(gk, out var n) ? n : gk;
-                    var icon = groupIcons.TryGetValue(gk, out var ic) ? ic : "fa-cog";
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="tab-@gk.ToLowerInvariant()-tab" data-bs-toggle="tab" data-bs-target="#tab-@gk.ToLowerInvariant()"
-                                type="button" role="tab" data-tabkey="@gk">
-                            <i class="fas @icon"></i><span>@dn</span><span class="count">@group.Count()</span>
-                        </button>
-                    </li>
-                }
-            </ul>
-        }
-        @* 未知分组（未来新增组未登记中文名时）归入"其他"，不隐藏任何配置项 *@
-        @{
-            var otherGroups = orderedGroups
-                .Where(g => !knownGroupKeys.Contains(g.Key, StringComparer.OrdinalIgnoreCase))
-                .ToList();
-        }
-        @if (otherGroups.Count > 0)
-        {
-            <div class="config-nav-title">其他</div>
-            <ul class="nav flex-column" role="tablist">
-                @foreach (var group in otherGroups)
-                {
-                    var gk = group.Key;
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="tab-@gk.ToLowerInvariant()-tab" data-bs-toggle="tab" data-bs-target="#tab-@gk.ToLowerInvariant()"
-                                type="button" role="tab" data-tabkey="@gk">
-                            <i class="fas fa-cog"></i><span>@gk</span><span class="count">@group.Count()</span>
-                        </button>
-                    </li>
-                }
-            </ul>
-        }
-
-        <div class="config-nav-title">玩法配置</div>
-        <ul class="nav flex-column" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-points-tab" data-bs-toggle="tab" data-bs-target="#tab-points"
-                        type="button" role="tab" data-tabkey="points">
-                    <i class="fas fa-list-ol"></i><span>积分任务</span>
-                </button>
-            </li>
-            @* v2.12.0 等级玩法：段位档位表管理页签 *@
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-levels-tab" data-bs-toggle="tab" data-bs-target="#tab-levels"
-                        type="button" role="tab" data-tabkey="levels">
-                    <i class="fas fa-medal"></i><span>等级段位</span>
-                </button>
-            </li>
-            
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-merchattasks-tab" data-bs-toggle="tab" data-bs-target="#tab-merchattasks"
-                        type="button" role="tab" data-tabkey="merchattasks">
-                    <i class="fas fa-users"></i><span>商家任务</span>
-                </button>
-            </li>
-            @* v2.22.0 菜单收敛：勋章管理并入系统配置 *@
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-achievements-tab" data-bs-toggle="tab" data-bs-target="#tab-achievements"
-                        type="button" role="tab" data-tabkey="achievements">
-                    <i class="fas fa-trophy"></i><span>勋章管理</span>
-                </button>
-            </li>
-        </ul>
-    </aside>
+<div>
 
     <div class="tab-content config-content">
     @foreach (var group in orderedGroups)

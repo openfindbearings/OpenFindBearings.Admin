@@ -46,6 +46,7 @@
                         <th>商品型号</th>
                         <th class="d-none d-md-table-cell">曾用代号</th>
                         <th>品牌</th>
+                        <th class="d-none d-md-table-cell" title="按型号精确匹配库中已有轴承条数，用于判断是否重复上架">库中同型号</th>
                         <th class="d-none d-md-table-cell">商家实拍图</th>
                         <th class="d-none d-lg-table-cell">类型</th>
                         <th class="d-none d-md-table-cell">尺寸（内×外×宽）</th>
@@ -73,6 +74,16 @@
                                 </td>
                                 <td class="d-none d-md-table-cell">@(item.Bearing?.OldNumber ?? "-")</td>
                                 <td>@(item.Bearing?.BrandName ?? "-")</td>
+                                <td class="d-none d-md-table-cell">
+                                    @if (item.MatchCount > 0)
+                                    {
+                                        <span class="badge bg-warning text-dark">已有 @item.MatchCount 条</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success">新型号</span>
+                                    }
+                                </td>
                                 @* 改动说明（v1.49.3）：审核必须能看到商家自己拍的图，否则只能凭型号码盲审 *@
                                 <td class="d-none d-md-table-cell">
                                     @if (item.MerchantImageUrls.Count == 0)
@@ -105,7 +116,7 @@
                     }
                     else
                     {
-                        <tr><td colspan="13" class="text-center py-5 text-muted"><i class="fas fa-check-circle fa-2x mb-2"></i><br />暂无待审核商品</td></tr>
+                        <tr><td colspan="14" class="text-center py-5 text-muted"><i class="fas fa-check-circle fa-2x mb-2"></i><br />暂无待审核商品</td></tr>
                     }
                 </tbody>
             </table>

@@ -89,7 +89,9 @@
                                 }
                                 <button class="btn btn-sm btn-outline-info btn-interchange" data-id="@item.Id" data-name="@item.PartNumber" title="替代品"><i class="fas fa-shuffle"></i><span class="d-none d-sm-inline">替代品</span></button>
                                 <button class="btn btn-sm btn-outline-secondary btn-merchants" data-id="@item.Id" data-name="@item.PartNumber" title="在售商家"><i class="fas fa-store"></i><span class="d-none d-sm-inline">在售商家</span></button>
-                                @if (Model.IncludeDeleted)
+                                @* 改动说明（2026-12-09 全量测试 G13）：恢复/彻底删除改为按行状态判断，
+                                   原按"当前是否勾选显示已删除"整体切换，活记录上也会出现恢复按钮 *@
+                                @if (item.IsActive == false)
                                 {
                                     @if (PanelPerms.Has(User, "data.restore"))
                                     {

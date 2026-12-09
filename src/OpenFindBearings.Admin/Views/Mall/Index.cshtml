@@ -72,9 +72,9 @@
                         <tr>
                             <td><code class="small">@m.Key</code></td>
                             <td>@m.Name</td>
-                            <td class="d-none d-md-table-cell">@KindName(m.Kind)</td>
+                            @* 改动说明（2026-12-09 全量测试 G20）：Kind 列已随零闭源清理删除，读取恒为空导致该列全显示"未知"，删列后由置顶对象列表达实际语义 *@
                             @* 改动说明（v2.10.0 寻货置顶）：置顶卡展示对象类型（商品/需求），非置顶卡显示 - *@
-                            <td class="d-none d-lg-table-cell">@(m.Kind == 2 ? (m.TargetKind == 2 ? "寻货需求" : "商品") : "-")</td>
+                            <td class="d-none d-lg-table-cell">@(m.TargetKind == 2 ? "寻货需求" : "商品")</td>
                             <td>@m.PointsPrice</td>
                             <td class="d-none d-md-table-cell">@(m.DurationHours.HasValue ? m.DurationHours + " 小时" : "-")</td>
                             <td>@(m.Stock < 0 ? "不限" : m.Stock.ToString())</td>

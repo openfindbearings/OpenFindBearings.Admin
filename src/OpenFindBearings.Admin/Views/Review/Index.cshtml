@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "评价管理";
     var items = ViewBag.Items as List<OpenFindBearings.Admin.Controllers.ReviewController.ReviewItem> ?? new();
     var reports = ViewBag.Reports as List<OpenFindBearings.Admin.Controllers.ReviewController.ReportItem> ?? new();
@@ -135,13 +135,14 @@
                                         <input type="hidden" name="status" value="@status" />
                                         <input type="hidden" name="page" value="@(page)" />
                                         <input type="hidden" name="merchantId" value="@ViewBag.MerchantId" />
-                                        @* 改动说明（v1.0.1）：此前表单没有 reason，驳回必然被服务端拒绝；现补必填原因 *@
-                                        <input type="text" name="reason" class="form-control form-control-sm" style="width:120px" maxlength="200" placeholder="处置原因（驳回/隐藏/删除必填）" />
-                                        <button type="submit" name="action" value="1" class="btn btn-sm btn-outline-success">通过</button>
-                                        <button type="submit" name="action" value="2" class="btn btn-sm btn-outline-warning" onclick="return requireReason(this,'驳回')">驳回</button>
-                                        <button type="submit" name="action" value="3" class="btn btn-sm btn-outline-secondary" onclick="return requireReason(this,'隐藏')">隐藏</button>
-                                        <button type="submit" name="action" value="4" class="btn btn-sm btn-outline-danger" onclick="return requireReason(this,'删除') && confirm('确认删除该评价？删除后不可恢复展示')">删除</button>
-                                    </form>
+                                        @* 改动说明（2026-12-09 全量测试 G6）：改用统一弹窗骨架 dialogs.js，替换原生 alert/confirm 与行内输入框，
+                                           原因填写走 showPrompt 的必填校验，与其它审核页口径一致 *@
+                                        <input type="hidden" name="reason" value="" />
+                                        <button type="button" class="btn btn-sm btn-outline-success" data-mod-action="1" data-mod-label="通过">通过</button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning" data-mod-action="2" data-mod-label="驳回">驳回</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-mod-action="3" data-mod-label="隐藏">隐藏</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" data-mod-action="4" data-mod-label="删除" data-mod-danger="1">删除</button>
+                                        </form>
                                 </td>
                             </tr>
                         }
@@ -180,12 +181,47 @@
 </div>
 <script>
     // 改动说明（2026-12-09 审核原因统一）：驳回/隐藏/删除均属对外不利处置，统一要求填写原因
-    function requireReason(btn, label) {
-        var input = btn.form.querySelector('input[name="reason"]');
-        if (!input || !input.value.trim()) {
-            alert((label || '该操作') + '必须填写原因');
-            return false;
+    // 改动说明（2026-12-09 全量测试 G6）：原实现用原生 alert 提示 + 行内输入框，与其它审核页的
+    //   dialogs.js 弹窗骨架不一致；改为点击后弹窗填写原因（必填校验在弹窗内完成），再提交表单
+    document.querySelectorAll('button[data-mod-action]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var form = btn.form;
+            var action = btn.dataset.modAction;
+            var label = btn.dataset.modLabel || '该操作';
+            if (action === '1') { submitModeration(form, action, ''); return; }
+            var danger = btn.dataset.modDanger === '1';
+            showPrompt({
+                title: label + '评价',
+                message: '请填写' + label + '原因' + (danger ? '，删除后不可恢复' : '') + '（将随处置结果留痕）',
+                required: true,
+                danger: danger,
+                okText: '确认' + label
+            }).then(function (reason) {
+                if (reason === null) return;
+                submitModeration(form, action, reason);
+            });
+        });
+    });
+
+    /// 把处置动作与原因写入隐藏字段后提交表单（通过不需要原因）
+    function submitModeration(form, action, reason) {
+        var actionInput = form.querySelector('input[name="action"]');
+        if (!actionInput) {
+            actionInput = document.createElement('input');
+            actionInput.type = 'hidden';
+            actionInput.name = 'action';
+            form.appendChild(actionInput);
         }
-        return true;
+        actionInput.value = action;
+
+        var reasonInput = form.querySelector('input[name="reason"]');
+        if (!reasonInput) {
+            reasonInput = document.createElement('input');
+            reasonInput.type = 'hidden';
+            reasonInput.name = 'reason';
+            form.appendChild(reasonInput);
+        }
+        reasonInput.value = reason || '';
+        form.submit();
     }
 </script>

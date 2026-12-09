@@ -4,7 +4,9 @@
     var totalCount = (int)(ViewBag.TotalCount ?? 0);
     var page = (int)(ViewBag.Page ?? 1);
     var pageSize = (int)(ViewBag.PageSize ?? 20);
-    var currentStatus = (string?)ViewBag.CurrentStatus ?? "pending";
+    // 改动说明（2026-12-09 全量测试 G2）：状态参数统一转小写再比较——原实现区分大小写，
+//   ?status=Pending 时数据已被 API 正确筛选，但页签高亮与按钮组全按"非待审"渲染，界面与数据错位
+var currentStatus = ((string?)ViewBag.CurrentStatus ?? "pending").Trim().ToLowerInvariant();
     var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
     string PageUrl(int p) => $"?status={currentStatus}&page={p}";
     // 改动说明：输出 UTC ISO 8601 字符串，由全局 data-utc JS 按浏览器时区显示

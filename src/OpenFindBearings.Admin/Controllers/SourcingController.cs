@@ -91,6 +91,9 @@ public class SourcingController : Controller
     [PanelPermission("sourcing.manage")]
     public async Task<IActionResult> TakeDown(Guid id, string? reason)
     {
+        // 改动说明（2026-12-09 审核原因统一）：下架是对外不利处置，原因必填（后端兜底，防绕过前端）
+        if (string.IsNullOrWhiteSpace(reason))
+            return Json(new { success = false, message = "请填写下架原因" });
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
         try
@@ -152,6 +155,9 @@ public class SourcingController : Controller
     [PanelPermission("merchant.grade.manage")]
     public async Task<IActionResult> RevokeFeedback(Guid responseId, bool counted, string? reason)
     {
+        // 改动说明（2026-12-09 审核原因统一）：撤销/恢复计分会重算商家牌级，原因必填（后端兜底）
+        if (string.IsNullOrWhiteSpace(reason))
+            return Json(new { success = false, message = "请填写复核原因" });
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
         try

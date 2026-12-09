@@ -175,9 +175,10 @@
             const actionName = targetCounted ? '恢复计分' : '撤销计分';
             const reason = await showPrompt({
                 title: `${actionName}「${partNumber}」`,
-                placeholder: '复核原因（将写入留痕）',
-                confirmText: actionName,
-                danger: !targetCounted
+                message: '复核原因（将写入留痕，必填）',
+                okText: actionName,
+                danger: !targetCounted,
+                required: true
             });
             if (reason === null || reason === undefined) return;
             $.post('@Url.Action("RevokeFeedback")',

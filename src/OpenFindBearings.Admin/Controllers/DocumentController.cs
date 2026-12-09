@@ -88,14 +88,19 @@ public class DocumentController : Controller
     [HttpPost]
     public async Task<IActionResult> Reject(string id, string? reason)
     {
+        // 改动说明（2026-12-09 审核原因统一）：拒绝是商户端可见的对外不利处置，原因必填（后端兜底，去掉空值默认文案）
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            TempData["Error"] = "请填写拒绝原因";
+            return RedirectToAction("Index");
+        }
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
         try
         {
-            // 改动说明：旧实现拒绝不带原因（API RejectDocumentCommand.Reason 恒空），
-            //   现随表单提交理由，商户端可见具体驳回原因
+            // 原有说明保留：随表单提交理由，商户端可见具体驳回原因
             var content = new StringContent(
-                JsonSerializer.Serialize(new { reason = string.IsNullOrWhiteSpace(reason) ? "材料未通过审核" : reason.Trim() }),
+                JsonSerializer.Serialize(new { reason = reason.Trim() }),
                 System.Text.Encoding.UTF8, "application/json");
             var resp = await client.PostAsync($"{apiBase}/api/admin/documents/{id}/reject", content);
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "已拒绝" : $"操作失败: {resp.StatusCode}";

@@ -136,6 +136,9 @@ public class MerchantVerifyController : Controller
     [HttpPost]
     public async Task<IActionResult> Reject(Guid id, string reason = "")
     {
+        // 改动说明（2026-12-09 审核原因统一）：入驻拒绝是对外不利处置，原因必填（后端兜底，防绕过前端）
+        if (string.IsNullOrWhiteSpace(reason))
+            return Json(new { success = false, message = "请填写拒绝原因" });
         var client = _factory.CreateClient("ApiClient");
         try
         {

@@ -90,6 +90,12 @@ public class ReviewController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Moderate(Guid id, int action, string? reason, int? status, int page, Guid? merchantId = null)
     {
+        // 改动说明（2026-12-09 审核原因统一）：驳回(2)/隐藏(3)/删除(4) 均为对外不利处置，原因必填（后端兜底）
+        if (action >= 2 && action <= 4 && string.IsNullOrWhiteSpace(reason))
+        {
+            TempData["Error"] = "请填写处置原因（驳回/隐藏/删除）";
+            return RedirectToAction(nameof(Index), new { status, merchantId, page = Math.Max(1, page) });
+        }
         var apiBase = ApiUrlResolver.Api(_config);
         var client = _factory.CreateClient("ApiClient");
         var body = JsonSerializer.Serialize(new { action, reason });

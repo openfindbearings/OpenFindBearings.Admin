@@ -65,20 +65,7 @@
     </div>
 </div>
 
-@if (TempData["Success"] != null)
-{
-    <div class="alert alert-success alert-dismissible fade show" role="alert">
-        @TempData["Success"]
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-}
-@if (TempData["Error"] != null)
-{
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        @TempData["Error"]
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-}
+@* 修改说明（修复成功提示重复渲染两次）：TempData 提示统一由 _Layout 渲染，页面内不再重复输出 *@
 
 @* 改动说明（v1.59.30 配置分组重划分）：顶部横排页签改为左侧纵向分组导航。
    8 个配置组 + 4 个玩法页共 12 项，横排要折行并横向滚动；纵向按"基础配置/业务规则/系统/玩法"归类，
@@ -305,13 +292,20 @@
 
 @section Scripts {
 <script>
-// v1.28.0：tab 记忆——URL ?tab=xxx 激活对应页签；无参数默认第一个
+// v1.28.0：tab 记忆——URL ?tab=xxx 激活对应分区；无参数默认第一个
+// 改动说明（2026-12-09 配置挪栏收尾）：原来通过 document.getElementById('tab-xxx-tab') 找页内竖排
+//   tab 按钮再 new bootstrap.Tab(target).show() 激活，挪栏删掉页内导航后按钮不存在，target 恒为 null，
+//   所有 tab-pane 停在 display:none，页面打开一片空白。改为直接操作 .tab-pane 的 active/show 类，
+//   不依赖任何导航按钮，URL 参数仍按 id="tab-{组}" 定位。
 (function(){
     var params = new URLSearchParams(window.location.search);
     var want = (params.get('tab') || '').toLowerCase();
-    var target = want ? document.getElementById('tab-' + want + '-tab') : null;
-    if (!target) { target = document.querySelector('.config-nav .nav-link'); }
-    if (target) { new bootstrap.Tab(target).show(); }
+    var panes = document.querySelectorAll('.tab-pane');
+    if (!panes.length) return;
+    var target = want ? document.getElementById('tab-' + want) : null;
+    if (!target) target = panes[0];
+    panes.forEach(function(p){ p.classList.remove('active', 'show'); });
+    target.classList.add('active', 'show');
 })();
 
 // 按配置值类型切换编辑控件：bool 用下拉、int 用数字框、其余用文本框

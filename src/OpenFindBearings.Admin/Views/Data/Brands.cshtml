@@ -2,6 +2,18 @@
 @{
     ViewData["Title"] = "品牌列表";
     string PageUrl(int p) => $"?page={p}&pageSize={Model.PageSize}&search={Uri.EscapeDataString(Model.Search ?? "")}&includeDeleted={Model.IncludeDeleted.ToString().ToLower()}";
+    // 修改说明（修复品牌等级枚举漂移）：等级统一按 API 的 BrandLevel 枚举名展示，并兼容历史值 Standard/Premium
+    string BrandLevelText(string? lv) => lv switch
+    {
+        "InternationalPremium" => "国际一线",
+        "InternationalStandard" => "国际标准",
+        "DomesticPremium" => "国产一线",
+        "DomesticStandard" => "国产二线",
+        "Economy" => "经济型",
+        "Premium" => "国产一线",
+        "Standard" => "国产二线",
+        _ => "-"
+    };
 }
 
 <div class="page-header">
@@ -43,7 +55,7 @@
                             <td>@(item.FoundedYear?.ToString() ?? "-")</td>
                             <td>@(item.ParentCompany ?? "-")</td>
                             <td class="text-truncate" style="max-width:160px" title="@item.MainApplications">@(item.MainApplications ?? "-")</td>
-                            <td>@(item.Level == "Premium" ? "高级" : item.Level == "Economy" ? "经济" : "标准")</td>
+                            <td>@BrandLevelText(item.Level)</td>
                             <td>@item.BearingCount</td>
                             <td>
                                 @if (PanelPerms.Has(User, "brand.edit"))
@@ -156,9 +168,11 @@
                         <div class="col-12 col-md-6 mb-3">
                             <label class="form-label">等级</label>
                             <select name="level" id="brandLevel" class="form-select">
-                                <option value="Standard">标准</option>
-                                <option value="Premium">高级</option>
-                                <option value="Economy">经济</option>
+                                <option value="InternationalPremium">国际一线（如 SKF、FAG、NSK）</option>
+                                <option value="InternationalStandard">国际标准（如 TIMKEN、NTN）</option>
+                                <option value="DomesticPremium">国产一线（如 HRB、ZWZ、LYC）</option>
+                                <option value="DomesticStandard" selected>国产二线</option>
+                                <option value="Economy">经济型</option>
                             </select>
                         </div>
                         <div class="col-12 col-md-6 mb-3">
@@ -214,7 +228,8 @@ function openCreateBrand() {
     document.getElementById('brandCode').removeAttribute('readonly');
     document.getElementById('brandName').value = '';
     document.getElementById('brandCountry').value = '';
-    document.getElementById('brandLevel').value = 'Standard';
+    // 修改说明（修复品牌等级枚举漂移）：默认值改为 API 认可的枚取值 DomesticStandard
+    document.getElementById('brandLevel').value = 'DomesticStandard';
     // 改动说明（品牌资料完善）：新建时清空全部档案字段
     document.getElementById('brandFoundedYear').value = '';
     document.getElementById('brandParentCompany').value = '';
@@ -233,7 +248,9 @@ function openEditBrand(item) {
     document.getElementById('brandCode').setAttribute('readonly', true);
     document.getElementById('brandName').value = item.name;
     document.getElementById('brandCountry').value = item.country || '';
-    document.getElementById('brandLevel').value = item.level || 'Standard';
+    // 修改说明（修复品牌等级枚举漂移）：历史值 Standard/Premium 映射到新枚举名后再回填，避免下拉为空
+    var lvMap = { Standard: 'DomesticStandard', Premium: 'DomesticPremium' };
+    document.getElementById('brandLevel').value = lvMap[item.level] || item.level || 'DomesticStandard';
     // 改动说明（品牌资料完善）：编辑时回填档案字段
     document.getElementById('brandFoundedYear').value = item.foundedYear ?? '';
     document.getElementById('brandParentCompany').value = item.parentCompany || '';

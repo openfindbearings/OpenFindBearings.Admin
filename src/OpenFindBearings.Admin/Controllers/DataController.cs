@@ -441,7 +441,8 @@ public class DataController : Controller
         var body = new { code, name, country, logoUrl, level, description, foundedYear, parentCompany, website, advantages, suffixNotes, mainApplications };
         var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         var resp = await client.PostAsync($"{ApiBase()}/api/admin/brands", content);
-        TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "品牌已创建" : $"创建失败: {resp.StatusCode}";
+        // 修改说明（错误提示可读性）：失败时透出 API 返回的具体原因，不再只显示状态码
+        TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "品牌已创建" : $"创建失败：{await ApiErrorText(resp)}";
         return RedirectToAction("Brands");
     }
 
@@ -459,7 +460,8 @@ public class DataController : Controller
         var body = new { name, country, logoUrl, level, description, foundedYear, parentCompany, website, advantages, suffixNotes, mainApplications };
         var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         var resp = await client.PutAsync($"{ApiBase()}/api/admin/brands/{id}", content);
-        TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "品牌已更新" : $"更新失败: {resp.StatusCode}";
+        // 修改说明（错误提示可读性）：失败时透出 API 返回的具体原因
+        TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "品牌已更新" : $"更新失败：{await ApiErrorText(resp)}";
         return RedirectToAction("Brands");
     }
 
@@ -692,14 +694,14 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("merchant.manage")]
     [HttpPost]
-    public async Task<IActionResult> CreateMerchant(string name, string? companyName, string? englishName, string? contactPerson, string? phone, string? email, string? address)
+    public async Task<IActionResult> CreateMerchant(string name, string? companyName, string? englishName, string? contactPerson, string? phone, string? email, string? address, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         var body = new { name, companyName, englishName, contactPerson, phone, email, address, type = 4 };
         var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         var resp = await client.PostAsync($"{ApiBase()}/api/admin/merchants", content);
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已创建" : $"创建失败: {resp.StatusCode}";
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
     }
 
     /// <summary>
@@ -707,7 +709,7 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("merchant.manage")]
     [HttpPost]
-    public async Task<IActionResult> EditMerchant(Guid id, string? name, string? companyName, string? englishName, string? contactPerson, string? address)
+    public async Task<IActionResult> EditMerchant(Guid id, string? name, string? companyName, string? englishName, string? contactPerson, string? address, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         // 改动说明（2026-11-30 数据丢失修复）：API 的 MerchandDto 自 v1.6.0 不再下发 Phone/Email，
@@ -717,7 +719,7 @@ public class DataController : Controller
         var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         var resp = await client.PutAsync($"{ApiBase()}/api/admin/merchants/{id}", content);
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已更新" : $"更新失败: {resp.StatusCode}";
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
     }
 
     /// <summary>
@@ -725,12 +727,12 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("merchant.manage")]
     [HttpPost]
-    public async Task<IActionResult> DeleteMerchant(Guid id)
+    public async Task<IActionResult> DeleteMerchant(Guid id, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.DeleteAsync($"{ApiBase()}/api/admin/merchants/{id}");
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已删除" : $"删除失败: {resp.StatusCode}";
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
     }
 
     /// <summary>
@@ -738,12 +740,12 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("data.restore")]
     [HttpPost]
-    public async Task<IActionResult> RestoreMerchant(Guid id)
+    public async Task<IActionResult> RestoreMerchant(Guid id, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.PutAsync($"{ApiBase()}/api/admin/merchants/{id}/restore", null);
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已恢复" : $"恢复失败: {resp.StatusCode}";
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
     }
 
     /// <summary>
@@ -751,12 +753,12 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("data.harddelete")]
     [HttpPost]
-    public async Task<IActionResult> HardDeleteMerchant(Guid id)
+    public async Task<IActionResult> HardDeleteMerchant(Guid id, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.DeleteAsync($"{ApiBase()}/api/admin/merchants/{id}/hard");
         TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "商家已彻底删除" : $"彻底删除失败: {resp.StatusCode}";
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
     }
 
     /// <summary>
@@ -766,7 +768,7 @@ public class DataController : Controller
     /// </summary>
     [PanelPermission("merchant.detach")]
     [HttpPost]
-    public async Task<IActionResult> DetachMerchant(Guid id)
+    public async Task<IActionResult> DetachMerchant(Guid id, string? returnUrl = null)
     {
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.PostAsync($"{ApiBase()}/api/admin/merchants/{id}/detach", null);
@@ -786,7 +788,34 @@ public class DataController : Controller
             catch { }
             TempData["Error"] = string.IsNullOrEmpty(detail) ? $"解除失败: {resp.StatusCode}" : $"解除失败：{detail}";
         }
-        return RedirectToAction("Merchants");
+        return BackToMerchants(returnUrl);
+    }
+
+    /// <summary>
+    /// 操作完成后回到操作前的列表地址（保留筛选/分页/页签），仅接受站内本地地址，否则回默认列表
+    /// </summary>
+    private IActionResult BackToMerchants(string? returnUrl)
+        => !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            ? Redirect(returnUrl)
+            : RedirectToAction("Merchants");
+
+    /// <summary>
+    /// 从 API 错误响应体里取可读文案（message/detail/title），失败时回落到状态码
+    /// </summary>
+    private static async Task<string> ApiErrorText(HttpResponseMessage resp)
+    {
+        try
+        {
+            var text = await resp.Content.ReadAsStringAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            foreach (var key in new[] { "message", "detail", "title" })
+            {
+                if (doc.RootElement.TryGetProperty(key, out var v) && !string.IsNullOrWhiteSpace(v.GetString()))
+                    return v.GetString()!;
+            }
+        }
+        catch { }
+        return resp.StatusCode.ToString();
     }
 
     /// <summary>

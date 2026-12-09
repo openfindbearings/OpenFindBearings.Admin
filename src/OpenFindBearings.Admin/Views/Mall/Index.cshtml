@@ -7,7 +7,7 @@
     // 时区规则：闪购窗口以 UTC 存储，展示与录入的本地化转换全部交给浏览器 JS
     //   （data-utc 输出 ISO 串 → datetime-local 本地值；提交前本地 → UTC 隐藏域），服务端不做时区转换
     // v3.0.0 商品域：类型按 Kind 语义展示（1=实物商品，2=服务权益）
-    string KindName(int c) => c switch { 1 => "实物商品", 2 => "服务权益", _ => "未知" };
+    // 改动说明（2026-12-09 全量测试 G20）：KindName 随 Kind 列下线一并移除，避免僵尸函数误导后人
     string Iso(DateTime? dt) => dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "";
     var items = Model.Items;
     var canVerify = PanelPerms.Has(User, "merchant.verify");
@@ -56,7 +56,7 @@
                     <tr>
                         <th>商品键</th>
                         <th>名称</th>
-                        <th class="d-none d-md-table-cell">类型</th>
+                        @* 改动说明（2026-12-09 全量测试 G20）：删除「类型」表头（Kind 列已下线），置顶对象列独立表达指向 *@
                         <th class="d-none d-lg-table-cell">置顶对象</th>
                         <th>积分价</th>
                         <th class="d-none d-md-table-cell">时长</th>

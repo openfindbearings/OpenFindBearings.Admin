@@ -48,7 +48,8 @@ public class AuditLogController : Controller
         catch (Exception ex)
         {
             _logger.LogError(ex, "获取审计日志失败: {Source}", source);
-            ViewBag.Error = "服务可能离线";
+            // 改动说明（2026-12-09 全量测试 G19）：提示具体原因（权限边界或状态码），不再笼统写服务可能离线
+            ViewBag.Error = $"审计日志获取失败：{ex.Message}";
         }
 
         return View();
@@ -60,7 +61,10 @@ public class AuditLogController : Controller
         var client = _factory.CreateClient("IdentityClient");
         var resp = await client.GetAsync($"{baseUrl}/api/auditlog?page={page}&pageSize={pageSize}");
 
-        if (!resp.IsSuccessStatusCode) return ([], 0);
+        // 改动说明（2026-12-09 全量测试 G19）：原非 2xx 一律返回空列表，页面于是显示「暂无日志」，
+        //   把「没有权限」和「服务不可用」伪装成「没有数据」；现抛出带状态码的错误，由页面显式提示
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException(DescribeAuditFailure("身份审计日志", resp.StatusCode));
 
         var json = await resp.Content.ReadAsStringAsync();
         return ParsePagedResponse(json);
@@ -72,7 +76,9 @@ public class AuditLogController : Controller
         var client = _factory.CreateClient("ApiClient");
         var resp = await client.GetAsync($"{baseUrl}/api/admin/audit-logs?page={page}&pageSize={pageSize}");
 
-        if (!resp.IsSuccessStatusCode) return ([], 0);
+        // 改动说明（2026-12-09 全量测试 G19）：同上，失败必须可见
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException(DescribeAuditFailure("业务审计日志", resp.StatusCode));
 
         var json = await resp.Content.ReadAsStringAsync();
         return ParsePagedResponse(json);
@@ -91,6 +97,16 @@ public class AuditLogController : Controller
         }
         return ([], 0);
     }
+
+    /// <summary>
+    /// 把审计日志接口的失败状态码翻译成可操作的中文说明。
+    /// 改动说明（2026-12-09 全量测试 G19）：403 的真实含义是权限边界（身份审计要求系统租户管理员），
+    /// 直接显示状态码会让运维误判为服务故障。
+    /// </summary>
+    private static string DescribeAuditFailure(string source, System.Net.HttpStatusCode status)
+        => status == System.Net.HttpStatusCode.Forbidden
+            ? $"{source}需要系统租户管理员权限（当前账号为业务租户管理员，无法查看）"
+            : $"{source}接口返回 {(int)status}（{status}）";
 
     private (List<AuditLogItemDto>, int) ParsePagedResponse(string json)
     {

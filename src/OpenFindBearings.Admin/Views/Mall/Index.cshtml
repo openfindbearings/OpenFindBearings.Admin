@@ -8,7 +8,7 @@
     //   （data-utc 输出 ISO 串 → datetime-local 本地值；提交前本地 → UTC 隐藏域），服务端不做时区转换
     // v3.0.0 商品域：类型按 Kind 语义展示（1=实物商品，2=服务权益）
     // 改动说明（2026-12-09 全量测试 G20）：KindName 随 Kind 列下线一并移除，避免僵尸函数误导后人
-    string Iso(DateTime? dt) => dt.HasValue ? dt.Value.ToString("yyyy-MM-ddTHH:mm:ssZ") : "";
+    // 改动说明（2026-12-10）：Iso 也随编辑弹窗时间字段移除后的残留一并清理（全文件无调用点）
     var items = Model.Items;
     var canVerify = PanelPerms.Has(User, "merchant.verify");
     var canManage = PanelPerms.Has(User, "merchant.manage");

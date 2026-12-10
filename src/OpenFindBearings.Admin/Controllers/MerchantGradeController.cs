@@ -63,7 +63,7 @@ public class MerchantGradeController : Controller
             var json = await resp.Content.ReadAsStringAsync();
             if (resp.IsSuccessStatusCode)
             {
-                var message = ExtractApiMessage(json) ?? "卡级已调整";
+                var message = ExtractApiMessage(json) ?? "牌级已调整";
                 return Json(new { success = true, message });
             }
             return Json(new { success = false, message = ExtractApiMessage(json) ?? "调整失败" });

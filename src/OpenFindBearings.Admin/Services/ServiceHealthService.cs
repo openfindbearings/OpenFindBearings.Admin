@@ -30,7 +30,8 @@ public class ServiceHealthService
         var services = new Dictionary<string, ServiceEndpoint>
         {
             ["Api"] = new(ApiUrlResolver.Api(_config), "ApiClient", "/health/live"),
-            ["Identity"] = new(ApiUrlResolver.Identity(_config), "IdentityClient", "/health/live")
+            // 改动说明：通用认证服务的健康检查统一为 /api/health，不再提供旧版 /health/live
+            ["Identity"] = new(ApiUrlResolver.Identity(_config), "IdentityClient", "/api/health")
         };
 
         // 改动说明（v2.18.0 通用扩展点）：扩展模块追加专属检查项（如外部服务），开源无模块 = 无

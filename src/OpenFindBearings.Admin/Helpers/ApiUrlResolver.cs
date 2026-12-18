@@ -18,6 +18,23 @@ public static class ApiUrlResolver
     /// <summary>读取业务 API 基地址（配置键 ApiUrls:OpenFindBearingsApi）</summary>
     public static string Api(IConfiguration config) => config["ApiUrls:OpenFindBearingsApi"] ?? ApiDefault;
 
-    /// <summary>读取认证中心基地址（配置键 ApiUrls:OpenFindBearingsIdentity）</summary>
-    public static string Identity(IConfiguration config) => config["ApiUrls:OpenFindBearingsIdentity"] ?? IdentityDefault;
+    /// <summary>
+    /// 读取认证中心基地址（配置键 ApiUrls:OpenFindBearingsIdentity）。
+    /// 改动说明（新认证服务迁移）：新版认证服务所有接口位于租户路径下，
+    /// 若配置的是根地址而 Identity:Authority 携带 /tenants/{code}，自动补齐租户路径，避免调用 404。
+    /// </summary>
+    public static string Identity(IConfiguration config)
+    {
+        var configured = (config["ApiUrls:OpenFindBearingsIdentity"] ?? IdentityDefault).TrimEnd('/');
+        var authority = config["Identity:Authority"];
+        if (!string.IsNullOrWhiteSpace(authority)
+            && !configured.Contains("/tenants/", StringComparison.OrdinalIgnoreCase)
+            && Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri))
+        {
+            var path = authorityUri.AbsolutePath.TrimEnd('/');
+            if (path.Contains("/tenants/", StringComparison.OrdinalIgnoreCase))
+                return configured + path;
+        }
+        return configured;
+    }
 }

@@ -219,11 +219,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// 改动说明（2026-11-30 安全加固）：ingress 终止 TLS，需解析 X-Forwarded-* 才能正确判断 https/host
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// 改动说明：ingress 终止 TLS，需解析 X-Forwarded-* 才能正确判断 https/host；
+// 清空 KnownIPNetworks/KnownProxies 以信任集群 Ingress 转发的协议头，避免动态回调地址退化为 http。
+var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost
-});
+};
+forwardedHeadersOptions.KnownIPNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

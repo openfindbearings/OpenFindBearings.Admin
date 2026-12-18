@@ -38,8 +38,10 @@ namespace OpenFindBearings.Admin.Services
             // 改动说明：/connect/*（如 code 换 token、revocation 走 Basic/表单 client 认证）与 /health*（匿名）
             // 绝不能用用户 Bearer 覆盖请求头，否则冲掉 Callback 设置的 Basic 认证 → ID2055 invalid_client。
             var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            // 改动说明：通用认证服务健康检查路径为 /api/health（租户前缀下为 /tenants/{code}/api/health），匿名访问不注入 Bearer
             bool skipBearer = path.StartsWith("/connect/", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
+                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith("/api/health", StringComparison.OrdinalIgnoreCase);
 
             if (!skipBearer && httpContext is not null)
             {

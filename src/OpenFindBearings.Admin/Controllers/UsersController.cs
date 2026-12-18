@@ -36,23 +36,12 @@ public class UsersController : Controller
         pageSize = Math.Clamp(pageSize, 1, 100);
         var identityBase = ApiUrlResolver.Identity(_config);
         var client = _factory.CreateClient("IdentityClient");
-        var url = $"{identityBase}/api/account/admin/users?page={page}&pageSize={pageSize}";
+        // 改动说明（新认证服务迁移）：用户管理改走租户级 /api/tenant/users，
+        // 状态过滤、关键字与分页由本控制器在返回的用户集合上完成（认证服务单次最多返回 200 条）。
+        var url = $"{identityBase}/api/tenant/users?includeDeleted=true";
         if (!string.IsNullOrWhiteSpace(search))
-            url += $"&search={Uri.EscapeDataString(search)}";
-        // 状态映射：deleted 走新枚举但须带 includeDeleted 才能看到软删行；all=活跃+禁用+软删全量
+            url += $"&keyword={Uri.EscapeDataString(search)}";
         var effectiveStatus = string.IsNullOrWhiteSpace(status) ? "enabled" : status.Trim().ToLowerInvariant();
-        if (effectiveStatus == "deleted")
-        {
-            url += "&status=deleted&includeDeleted=true";
-        }
-        else if (effectiveStatus == "all")
-        {
-            url += "&includeDeleted=true";
-        }
-        else
-        {
-            url += $"&status={Uri.EscapeDataString(effectiveStatus)}";
-        }
         ViewBag.Status = effectiveStatus;
 
         try
@@ -61,14 +50,41 @@ public class UsersController : Controller
             if (resp.IsSuccessStatusCode)
             {
                 var json = await resp.Content.ReadAsStringAsync();
-                // 改动说明：原实现用默认 JsonSerializerOptions，Default 配置为大小写敏感。
-                //           Identity 实际序列化为 camelCase（与 API 约定一致），字段名全对得上。
-                //           显式声明 PropertyNameCaseInsensitive 仍保留作为防御，避免后续字段调整时
-                //           静默反序列化为默认值
-                var result = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<PagedData<UserItemDto>>>(json,
-                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                ViewBag.Items = result?.Data?.Items ?? [];
-                ViewBag.TotalCount = result?.Data?.TotalCount ?? 0;
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                var mapped = new List<UserItemDto>();
+                if (doc.RootElement.TryGetProperty("users", out var usersEl) && usersEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var u in usersEl.EnumerateArray())
+                    {
+                        var deletedAt = u.TryGetProperty("deletedAt", out var da) && da.ValueKind == System.Text.Json.JsonValueKind.String ? da.GetString() : null;
+                        var isEnabled = u.TryGetProperty("isEnabled", out var ie) && ie.ValueKind == System.Text.Json.JsonValueKind.True;
+                        var isMerged = u.TryGetProperty("isMerged", out var im) && im.ValueKind == System.Text.Json.JsonValueKind.True;
+                        var isLockedOut = u.TryGetProperty("isLockedOut", out var il) && il.ValueKind == System.Text.Json.JsonValueKind.True;
+                        mapped.Add(new UserItemDto
+                        {
+                            Id = u.TryGetProperty("id", out var idEl) && idEl.TryGetGuid(out var gid) ? gid : Guid.Empty,
+                            UserName = u.TryGetProperty("userName", out var un) ? un.GetString() : null,
+                            Name = u.TryGetProperty("displayName", out var dn) ? dn.GetString() : null,
+                            Email = u.TryGetProperty("email", out var em) ? em.GetString() : null,
+                            PhoneNumber = u.TryGetProperty("phoneNumber", out var ph) ? ph.GetString() : null,
+                            IsEnabled = isEnabled,
+                            IsActive = deletedAt == null && isEnabled && !isMerged,
+                            IsLockedOut = isLockedOut,
+                            CreatedAt = u.TryGetProperty("createdAt", out var ca) && ca.TryGetDateTimeOffset(out var cao) ? cao : DateTimeOffset.MinValue,
+                            LastLoginAt = u.TryGetProperty("lastLoginAt", out var ll) && ll.ValueKind == System.Text.Json.JsonValueKind.String && ll.TryGetDateTimeOffset(out var llo) ? llo : null
+                        });
+                    }
+                }
+                var filtered = effectiveStatus switch
+                {
+                    "deleted" => mapped.Where(x => !x.IsActive).ToList(),
+                    "disabled" => mapped.Where(x => x.IsActive && !x.IsEnabled).ToList(),
+                    "locked" => mapped.Where(x => x.IsActive && x.IsEnabled && x.IsLockedOut).ToList(),
+                    "all" => mapped,
+                    _ => mapped.Where(x => x.IsActive && x.IsEnabled && !x.IsLockedOut).ToList()
+                };
+                ViewBag.TotalCount = filtered.Count;
+                ViewBag.Items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
                 ViewBag.Page = page;
                 ViewBag.PageSize = pageSize;
             }
@@ -184,26 +200,30 @@ public class UsersController : Controller
             var suffix = await GetInitialPasswordSuffixAsync();
             var initialPassword = BuildInitialPassword(userName, suffix);
 
+            // 改动说明（新认证服务迁移）：创建用户改走租户级 /api/tenant/users，请求与响应为扁平 JSON。
             var payload = new
             {
                 userName,
                 email,
-                name,
+                displayName = name,
                 phoneNumber,
                 password = initialPassword,
+                isBackendAccount = true,
                 mustChangePassword = true
             };
-            var resp = await client.PostAsJsonAsync($"{identityBase}/api/account/admin/users", payload);
+            var resp = await client.PostAsJsonAsync($"{identityBase}/api/tenant/users", payload);
             if (!resp.IsSuccessStatusCode)
             {
                 TempData["Error"] = $"创建失败: HTTP {(int)resp.StatusCode}";
                 return RedirectToAction("Index", new { tab, status });
             }
 
-            // 解析 Identity 返回的新用户 id（data.id），作为 API provision 的 authUserId
+            // 解析新认证服务返回的新用户 id（扁平对象 id），作为 API provision 的 authUserId
             var body = await resp.Content.ReadAsStringAsync();
             using var doc = System.Text.Json.JsonDocument.Parse(body);
-            var newId = doc.RootElement.TryGetProperty("data", out var d) && d.TryGetProperty("id", out var i) ? i.GetString() : null;
+            var newId = doc.RootElement.TryGetProperty("id", out var directId)
+                ? directId.GetString()
+                : doc.RootElement.TryGetProperty("data", out var d) && d.TryGetProperty("id", out var i) ? i.GetString() : null;
             if (!string.IsNullOrEmpty(newId))
             {
                 var apiBase = ApiUrlResolver.Api(_config);
@@ -241,8 +261,8 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.PatchAsync($"{identityBase}/api/account/admin/users/{id}/status",
-                new StringContent(System.Text.Json.JsonSerializer.Serialize(new { enable }), System.Text.Encoding.UTF8, "application/json"));
+            // 改动说明（新认证服务迁移）：启用/禁用改走租户级 /enabled（JSON 字段 enabled）。
+            var resp = await client.PostAsJsonAsync($"{identityBase}/api/tenant/users/{id}/enabled", new { enabled = enable });
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? (enable ? "已启用，用户回到「正常」视图" : "已禁用（黑名单），该用户将从「正常」视图消失，可在状态筛选「已禁用」中找到并删除/恢复") : $"操作失败: {resp.StatusCode}";
         }
         catch (Exception ex)
@@ -263,7 +283,7 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.PostAsync($"{identityBase}/api/account/admin/users/{id}/unlock", null);
+            var resp = await client.PostAsync($"{identityBase}/api/tenant/users/{id}/unlock", null);
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "已解锁" : $"操作失败: {resp.StatusCode}";
         }
         catch (Exception ex)
@@ -318,7 +338,8 @@ public class UsersController : Controller
             // 改动说明（2026-11-30）：改为"后台按规则生成密码 + 调管理员设密端点"，
             // 密码生成规则属运营配置（API 系统配置），认证服务只接收结果并置位必须改密。
             // 先取目标账号用户名用于生成密码（密码 = 用户名小写 + 后缀）
-            var userResp = await client.GetAsync($"{identityBase}/api/account/admin/users/{id}");
+            // 改动说明（新认证服务迁移）：读取账号改走租户级 GET /api/tenant/users/{id}（扁平对象）。
+            var userResp = await client.GetAsync($"{identityBase}/api/tenant/users/{id}");
             if (!userResp.IsSuccessStatusCode)
             {
                 TempData["Error"] = $"重置失败：读取账号信息 {userResp.StatusCode}";
@@ -326,8 +347,7 @@ public class UsersController : Controller
             }
 
             using var userDoc = System.Text.Json.JsonDocument.Parse(await userResp.Content.ReadAsStringAsync());
-            var userName = userDoc.RootElement.TryGetProperty("data", out var ud)
-                && ud.TryGetProperty("userName", out var un) ? un.GetString() : null;
+            var userName = userDoc.RootElement.TryGetProperty("userName", out var un) ? un.GetString() : null;
             if (string.IsNullOrWhiteSpace(userName))
             {
                 TempData["Error"] = "重置失败：账号缺少用户名";
@@ -337,7 +357,7 @@ public class UsersController : Controller
             var suffix = await GetInitialPasswordSuffixAsync();
             var newPassword = BuildInitialPassword(userName, suffix);
 
-            var resp = await client.PostAsJsonAsync($"{identityBase}/api/account/admin/users/{id}/reset-password",
+            var resp = await client.PostAsJsonAsync($"{identityBase}/api/tenant/users/{id}/reset-password",
                 new { newPassword, mustChangePassword = true });
             if (resp.IsSuccessStatusCode)
             {
@@ -366,7 +386,7 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.PostAsync($"{identityBase}/api/account/admin/users/{id}/restore", null);
+            var resp = await client.PostAsync($"{identityBase}/api/tenant/users/{id}/restore", null);
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "用户已恢复" : $"恢复失败: {resp.StatusCode}";
         }
         catch (Exception ex)
@@ -387,7 +407,7 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.DeleteAsync($"{identityBase}/api/account/admin/users/{id}/permanent");
+            var resp = await client.DeleteAsync($"{identityBase}/api/tenant/users/{id}/permanent");
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode ? "用户已彻底删除" : $"删除失败: {resp.StatusCode} - {await resp.Content.ReadAsStringAsync()}";
         }
         catch (Exception ex)
@@ -436,7 +456,8 @@ public class UsersController : Controller
             if (targetIsAdmin)
             {
                 var idClient = _factory.CreateClient("IdentityClient");
-                var listResp = await idClient.GetAsync($"{identityBase}/api/account/admin/users?page=1&pageSize=100&status=enabled");
+                // 改动说明（新认证服务迁移）：用户列表改为租户级接口，默认已排除软删除用户。
+                var listResp = await idClient.GetAsync($"{identityBase}/api/tenant/users");
                 if (!listResp.IsSuccessStatusCode)
                 {
                     TempData["Error"] = "无法统计启用管理员（Identity 不可达），删除已拒绝，请稍后重试";
@@ -444,14 +465,15 @@ public class UsersController : Controller
                 }
                 using var listDoc = System.Text.Json.JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
                 var otherActiveAdmins = 0;
-                if (listDoc.RootElement.TryGetProperty("data", out var ld)
-                    && ld.TryGetProperty("items", out var items)
+                if (listDoc.RootElement.TryGetProperty("users", out var items)
+                    && items.ValueKind == System.Text.Json.JsonValueKind.Array
                     && roleMap.ValueKind == System.Text.Json.JsonValueKind.Object)
                 {
                     foreach (var u in items.EnumerateArray())
                     {
                         var uid = u.TryGetProperty("id", out var i) ? i.GetString() ?? "" : "";
-                        if (string.IsNullOrEmpty(uid) || uid.Equals(id, StringComparison.OrdinalIgnoreCase)) continue;
+                        var enabled = u.TryGetProperty("isEnabled", out var ie) && ie.ValueKind == System.Text.Json.JsonValueKind.True;
+                        if (string.IsNullOrEmpty(uid) || !enabled || uid.Equals(id, StringComparison.OrdinalIgnoreCase)) continue;
                         if (roleMap.TryGetProperty(uid, out var rs)
                             && rs.EnumerateArray().Any(x => x.GetString() == "Admin")) otherActiveAdmins++;
                     }
@@ -472,7 +494,7 @@ public class UsersController : Controller
         var client = _factory.CreateClient("IdentityClient");
         try
         {
-            var resp = await client.DeleteAsync($"{identityBase}/api/account/admin/users/{id}");
+            var resp = await client.DeleteAsync($"{identityBase}/api/tenant/users/{id}");
             TempData[resp.IsSuccessStatusCode ? "Success" : "Error"] = resp.IsSuccessStatusCode
                 ? "用户已删除（可在「已删除」筛选中恢复或彻底删除）"
                 : $"删除失败: {resp.StatusCode}";

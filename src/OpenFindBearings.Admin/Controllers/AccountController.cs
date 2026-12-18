@@ -31,14 +31,14 @@ namespace OpenFindBearings.Admin.Controllers
         }
 
         /// <summary>
-        /// 登录落地页 - 始终显示，未登录用户可见
+        /// 登录入口 - 直接跳转通用认证服务授权页，不再经过 Admin 自己的登录落地页。
+        /// 改动说明：登录表单与首次改密页面统一由认证服务提供，Admin 只负责发起 OIDC 授权码 + PKCE 流程。
         /// </summary>
         [HttpGet]
         [AllowAnonymous]
         public IActionResult Login(string? returnUrl = null)
         {
-            ViewBag.ReturnUrl = returnUrl ?? "/";
-            return View();
+            return LoginAction(returnUrl);
         }
 
         /// <summary>
@@ -65,7 +65,7 @@ namespace OpenFindBearings.Admin.Controllers
                 HttpContext.Response.Cookies.Append("device_id", deviceId, new CookieOptions
                 {
                     HttpOnly = true,
-                    Secure = true,
+                    Secure = HttpContext.Request.IsHttps,
                     SameSite = SameSiteMode.Lax,
                     Expires = DateTimeOffset.UtcNow.AddDays(30)
                 });
@@ -82,13 +82,25 @@ namespace OpenFindBearings.Admin.Controllers
                 Expires = DateTimeOffset.UtcNow.AddMinutes(10)
             });
 
+            // 改动说明（切换通用认证服务）：授权码客户端强制 PKCE，生成 code_verifier/challenge 并随 state 一起校验回调。
+            var codeVerifier = Base64UrlEncode(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            var codeChallenge = Base64UrlEncode(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(codeVerifier)));
+            HttpContext.Response.Cookies.Append("oidc_code_verifier", codeVerifier, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = HttpContext.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.AddMinutes(10)
+            });
+
             var authorizationUrl = $"{authority}/connect/authorize" +
                 $"?response_type=code" +
                 $"&client_id={Uri.EscapeDataString(clientId)}" +
                 $"&redirect_uri={Uri.EscapeDataString(_configuration["Identity:CallbackUrl"] ?? "https://localhost:7167/callback")}" +
                 $"&scope={Uri.EscapeDataString(scope)}" +
                 $"&state={stateNonce}" +
-                $"&realm={TenantConstants.Realm}" +
+                $"&code_challenge={Uri.EscapeDataString(codeChallenge)}" +
+                $"&code_challenge_method=S256" +
                 $"&device_id={Uri.EscapeDataString(deviceId)}";
 
             // 改动说明（2026-11-30）：授权 URL 含 state/device_id，日志只留主机
@@ -134,9 +146,12 @@ namespace OpenFindBearings.Admin.Controllers
                 {
                     ["grant_type"] = "authorization_code",
                     ["code"] = code,
-                    ["redirect_uri"] = _configuration["Identity:CallbackUrl"] ?? "https://localhost:7167/callback",
-                    ["realm"] = TenantConstants.Realm
+                    ["redirect_uri"] = _configuration["Identity:CallbackUrl"] ?? "https://localhost:7167/callback"
                 };
+                var savedCodeVerifier = HttpContext.Request.Cookies["oidc_code_verifier"];
+                HttpContext.Response.Cookies.Delete("oidc_code_verifier");
+                if (!string.IsNullOrEmpty(savedCodeVerifier))
+                    tokenRequestDict["code_verifier"] = savedCodeVerifier;
 
                 // 从 cookie 读取 device_id 并附加到 token 请求
                 if (HttpContext.Request.Cookies.TryGetValue("device_id", out var deviceIdFromCookie) &&
@@ -269,12 +284,25 @@ namespace OpenFindBearings.Admin.Controllers
                 ?? HttpContext.User.FindFirst("sub")?.Value);
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
-            // 标准 OIDC RP-Initiated Logout：使用 post_logout_redirect_uri 参数
-            var authority = _configuration["Identity:Authority"] ?? "https://localhost:7201";
-            var host = HttpContext.Request.Host.Value;
-            var postLogoutUri = $"https://{host}/signout-callback-oidc";
+            // 标准 OIDC RP-Initiated Logout：post_logout_redirect_uri 必须与认证服务注册值完全一致；
+            // 优先取显式配置，其次由 Identity:CallbackUrl 推导同源回调，避免反代头缺失时拼出 http 地址。
+            var authority = (_configuration["Identity:Authority"] ?? "https://localhost:7201").TrimEnd('/');
+            var clientId = _configuration["Identity:ClientId"] ?? "admin_client";
+            var postLogoutUri = _configuration["Identity:PostLogoutRedirectUri"];
+            if (string.IsNullOrWhiteSpace(postLogoutUri))
+            {
+                var callbackUrl = _configuration["Identity:CallbackUrl"];
+                if (Uri.TryCreate(callbackUrl, UriKind.Absolute, out var callbackUri))
+                {
+                    postLogoutUri = $"{callbackUri.Scheme}://{callbackUri.Authority}/signout-callback-oidc";
+                }
+                else
+                {
+                    postLogoutUri = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host.Value}/signout-callback-oidc";
+                }
+            }
             _logger.LogInformation("用户已登出，重定向至 Identity 结束会话");
-            return Redirect($"{authority}/connect/logout?post_logout_redirect_uri={Uri.EscapeDataString(postLogoutUri)}");
+            return Redirect($"{authority}/connect/logout?client_id={Uri.EscapeDataString(clientId)}&post_logout_redirect_uri={Uri.EscapeDataString(postLogoutUri)}");
         }
 
         /// <summary>
@@ -444,8 +472,11 @@ namespace OpenFindBearings.Admin.Controllers
                 var json = await response.Content.ReadAsStringAsync();
                 using var doc = System.Text.Json.JsonDocument.Parse(json);
                 var root = doc.RootElement;
-                if (root.TryGetProperty("data", out var data))
+                // 兼容旧包装 {success,code,data} 与新版扁平用户对象。
+                if (root.TryGetProperty("data", out var data) && data.ValueKind == System.Text.Json.JsonValueKind.Object)
                     return data.Clone();
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    return root.Clone();
                 return null;
             }
             catch (Exception ex)
@@ -567,6 +598,12 @@ namespace OpenFindBearings.Admin.Controllers
         /// <summary>
         /// 解析 JWT payload 部分（Base64 解码，不做签名验证）
         /// </summary>
+        /// <summary>Base64Url 编码（PKCE 用）。</summary>
+        private static string Base64UrlEncode(byte[] bytes)
+        {
+            return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
         private static Dictionary<string, string> ParseJwtPayload(string token)
         {
             var result = new Dictionary<string, string>();

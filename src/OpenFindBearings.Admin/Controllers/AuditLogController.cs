@@ -59,7 +59,9 @@ public class AuditLogController : Controller
     {
         var baseUrl = ApiUrlResolver.Identity(_config);
         var client = _factory.CreateClient("IdentityClient");
-        var resp = await client.GetAsync($"{baseUrl}/api/auditlog?page={page}&pageSize={pageSize}");
+        // 改动说明（新认证服务迁移）：审计日志改走租户级 /api/admin/audit（返回数组，最多 500 条），
+        // 在此按旧分页响应结构组装，复用既有 ParsePagedResponse 与页面渲染。
+        var resp = await client.GetAsync($"{baseUrl}/api/admin/audit?take=500");
 
         // 改动说明（2026-12-09 全量测试 G19）：原非 2xx 一律返回空列表，页面于是显示「暂无日志」，
         //   把「没有权限」和「服务不可用」伪装成「没有数据」；现抛出带状态码的错误，由页面显式提示
@@ -67,7 +69,36 @@ public class AuditLogController : Controller
             throw new InvalidOperationException(DescribeAuditFailure("身份审计日志", resp.StatusCode));
 
         var json = await resp.Content.ReadAsStringAsync();
-        return ParsePagedResponse(json);
+        using var source = System.Text.Json.JsonDocument.Parse(json);
+        var total = source.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? source.RootElement.GetArrayLength()
+            : 0;
+        var items = new List<object>();
+        if (source.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            var skip = Math.Max(0, (page - 1) * pageSize);
+            foreach (var item in source.RootElement.EnumerateArray().Skip(skip).Take(pageSize))
+            {
+                items.Add(new
+                {
+                    id = item.TryGetProperty("id", out var id) ? id.ToString() : string.Empty,
+                    userId = item.TryGetProperty("actorUserId", out var actorId) && actorId.ValueKind != System.Text.Json.JsonValueKind.Null ? actorId.ToString() : null,
+                    username = item.TryGetProperty("actorUserName", out var actorName) && actorName.ValueKind == System.Text.Json.JsonValueKind.String ? actorName.GetString() : null,
+                    action = item.TryGetProperty("action", out var action) && action.ValueKind == System.Text.Json.JsonValueKind.String ? action.GetString() : null,
+                    resourceType = item.TryGetProperty("resourceType", out var rt) && rt.ValueKind == System.Text.Json.JsonValueKind.String ? rt.GetString() : null,
+                    resourceId = item.TryGetProperty("resourceId", out var rid) && rid.ValueKind == System.Text.Json.JsonValueKind.String ? rid.GetString() : null,
+                    details = item.TryGetProperty("detail", out var detail) && detail.ValueKind == System.Text.Json.JsonValueKind.String ? detail.GetString() : null,
+                    ipAddress = item.TryGetProperty("ipAddress", out var ip) && ip.ValueKind == System.Text.Json.JsonValueKind.String ? ip.GetString() : null,
+                    createdAt = item.TryGetProperty("createdAt", out var createdAt) && createdAt.ValueKind == System.Text.Json.JsonValueKind.String ? createdAt.GetString() : null
+                });
+            }
+        }
+        var normalized = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            success = true,
+            data = new { items, totalCount = total }
+        });
+        return ParsePagedResponse(normalized);
     }
 
     private async Task<(List<AuditLogItemDto>, int)> LoadApiLogsAsync(int page, int pageSize)

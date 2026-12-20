@@ -214,7 +214,7 @@ public class UsersController : Controller
             var resp = await client.PostAsJsonAsync($"{identityBase}/api/tenant/users", payload);
             if (!resp.IsSuccessStatusCode)
             {
-                TempData["Error"] = $"创建失败: HTTP {(int)resp.StatusCode}";
+                TempData["Error"] = $"创建失败: HTTP {(int)resp.StatusCode}{await FormatIdentityErrorAsync(resp)}";
                 return RedirectToAction("Index", new { tab, status });
             }
 
@@ -365,7 +365,7 @@ public class UsersController : Controller
             }
             else
             {
-                TempData["Error"] = $"重置失败: {resp.StatusCode}";
+                TempData["Error"] = $"重置失败: {resp.StatusCode}{await FormatIdentityErrorAsync(resp)}";
             }
         }
         catch (Exception ex)
@@ -648,7 +648,37 @@ public class UsersController : Controller
     }
 
     /// <summary>
-    /// 按运营规则生成后台账号密码：用户名去空白转小写 + 后缀
+    /// 按运营规则生成后台账号密码：用户名首字母大写、其余小写 + 后缀；
+    /// 用户名不以字母开头时首字母大写不成立，末尾补 A 保证结果含大写字母。
     /// </summary>
     private static string BuildInitialPassword(string userName, string suffix)
-        => userName.Trim().ToLowerInvariant() + suffix;}
+    {
+        var name = userName.Trim().ToLowerInvariant();
+        if (name.Length > 0 && char.IsLower(name[0]))
+            name = char.ToUpperInvariant(name[0]) + name[1..];
+        var password = name + suffix;
+        return password.Any(char.IsUpper) ? password : password + "A";
+    }
+
+    /// <summary>
+    /// 读取认证服务返回的错误正文，拼成可读提示（code: message）；无法解析时返回空串。
+    /// 改动说明：此前只显示 HTTP 状态码，密码策略等具体失败原因全部被丢弃。
+    /// </summary>
+    private static async Task<string> FormatIdentityErrorAsync(HttpResponseMessage resp)
+    {
+        try
+        {
+            var text = await resp.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            var code = root.TryGetProperty("code", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.String ? c.GetString() : null;
+            var message = root.TryGetProperty("message", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String ? m.GetString() : null;
+            if (string.IsNullOrWhiteSpace(message)) return string.Empty;
+            return string.IsNullOrWhiteSpace(code) ? $" - {message}" : $" - {code}: {message}";
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }}
